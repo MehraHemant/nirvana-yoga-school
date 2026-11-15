@@ -481,12 +481,92 @@ export type AffiliatePageContent = {
   };
 };
 
+/**
+ * A course or retreat linked from the About page. URL, price and photo load
+ * live from the linked page so they never drift from the catalogue.
+ */
+export type AboutProgramLink = {
+  /** Linked page slug (residential course or retreat) */
+  slug: string;
+  title: string;
+  description: string;
+  /** Optional photo override — blank uses the linked page's hero photo */
+  image?: string;
+};
+
+/** About page CMS document (`slug=about-us`). */
+export type AboutPageContent = {
+  kind: "about";
+  meta?: PageSeoMeta;
+  hero: SectionIdFields & {
+    image: string;
+    eyebrow: string;
+    title: string;
+    lead: string;
+    primaryCtaLabel: string;
+    primaryCtaHref: string;
+    secondaryCtaLabel: string;
+    secondaryCtaHref: string;
+  };
+  /** School story — the copy under the page heading */
+  intro: SectionIdFields & {
+    eyebrow: string;
+    title: string;
+    paragraphs: string[];
+    image: string;
+    imageAlt: string;
+  };
+  /** Yoga styles taught */
+  traditions: SectionIdFields & {
+    eyebrow: string;
+    title: string;
+    paragraphs: string[];
+    styles: Array<{ name: string; body: string }>;
+  };
+  /** Teacher training approach */
+  training: SectionIdFields & {
+    eyebrow: string;
+    title: string;
+    paragraphs: string[];
+    image: string;
+    imageAlt: string;
+    /** Short line beside the Yoga Alliance seal (blank hides the seal) */
+    badge: string;
+  };
+  /** Programs overview with linked course and retreat cards */
+  offer: SectionIdFields & {
+    eyebrow: string;
+    title: string;
+    lead: string;
+    trainingsTitle: string;
+    trainings: AboutProgramLink[];
+    retreatsTitle: string;
+    retreats: AboutProgramLink[];
+  };
+  /** Shared site reviews band (content comes from Reviews settings) */
+  reviews: SectionIdFields & {
+    eyebrow: string;
+    title: string;
+    description: string;
+  };
+  /** Closing call to action */
+  closing: SectionIdFields & {
+    title: string;
+    lead: string;
+    primaryCtaLabel: string;
+    primaryCtaHref: string;
+    secondaryCtaLabel: string;
+    secondaryCtaHref: string;
+  };
+};
+
 export type DedicatedPageContent =
   | HomePageContent
   | ContactPageContent
   | EnquirePageContent
   | BookingPageContent
-  | AffiliatePageContent;
+  | AffiliatePageContent
+  | AboutPageContent;
 
 /**
  * Type guard for home content documents.
@@ -558,5 +638,18 @@ export function isAffiliatePageContent(
     typeof value === "object" &&
     value !== null &&
     (value as AffiliatePageContent).kind === "affiliate"
+  );
+}
+
+/**
+ * Type guard for about page content documents.
+ *
+ * @param value - Unknown content_data payload
+ */
+export function isAboutPageContent(value: unknown): value is AboutPageContent {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as AboutPageContent).kind === "about"
   );
 }

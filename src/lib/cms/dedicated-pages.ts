@@ -1,4 +1,5 @@
 import {
+  normalizeAboutContent,
   normalizeAffiliateContent,
   normalizeBookingContent,
   normalizeContactContent,
@@ -16,6 +17,7 @@ import type {
 } from "@/content/types/shared-sections";
 import { invalidateAndRevalidatePage } from "@/lib/cms/cache";
 import {
+  createEmptyAboutPageContent,
   createEmptyAffiliatePageContent,
   createEmptyBookingPageContent,
   createEmptyContactPageContent,
@@ -30,6 +32,7 @@ const DEDICATED_SLUGS = [
   "enquire-now",
   "booking",
   "become-an-affiliate",
+  "about-us",
 ] as const;
 export type DedicatedPageSlug = (typeof DEDICATED_SLUGS)[number];
 
@@ -61,6 +64,8 @@ export function defaultDedicatedContent(
       return structuredClone(createEmptyEnquirePageContent());
     case "become-an-affiliate":
       return structuredClone(createEmptyAffiliatePageContent());
+    case "about-us":
+      return structuredClone(createEmptyAboutPageContent());
   }
 }
 
@@ -78,6 +83,7 @@ export function parseDedicatedContent(
   if (slug === "contact") return normalizeContactContent(raw);
   if (slug === "booking") return normalizeBookingContent(raw);
   if (slug === "become-an-affiliate") return normalizeAffiliateContent(raw);
+  if (slug === "about-us") return normalizeAboutContent(raw);
   return normalizeEnquireContent(raw);
 }
 
@@ -175,7 +181,9 @@ export async function saveDedicatedPageContent(
           ? "Booking"
           : slug === "become-an-affiliate"
             ? "Become an Affiliate"
-            : "Enquire Now";
+            : slug === "about-us"
+              ? "About Nirvana Yoga School"
+              : "Enquire Now";
 
   const page = await db.page.upsert({
     where: { slug },

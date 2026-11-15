@@ -1,5 +1,6 @@
 import type { BookingAddonsContent } from "@/content/types/booking";
 import type {
+  AboutPageContent,
   AffiliatePageContent,
   BookingPageContent,
   ContactPageContent,
@@ -172,6 +173,51 @@ export function createEmptyContactPageContent(): ContactPageContent {
       submitLabel: "",
     },
     map: { show: true },
+  };
+}
+
+/** Empty about page CMS scaffold (copy is seeded in the DB). */
+export function createEmptyAboutPageContent(): AboutPageContent {
+  return {
+    kind: "about",
+    hero: {
+      image: "",
+      eyebrow: "",
+      title: "",
+      lead: "",
+      primaryCtaLabel: "",
+      primaryCtaHref: "",
+      secondaryCtaLabel: "",
+      secondaryCtaHref: "",
+    },
+    intro: { eyebrow: "", title: "", paragraphs: [], image: "", imageAlt: "" },
+    traditions: { eyebrow: "", title: "", paragraphs: [], styles: [] },
+    training: {
+      eyebrow: "",
+      title: "",
+      paragraphs: [],
+      image: "",
+      imageAlt: "",
+      badge: "",
+    },
+    offer: {
+      eyebrow: "",
+      title: "",
+      lead: "",
+      trainingsTitle: "",
+      trainings: [],
+      retreatsTitle: "",
+      retreats: [],
+    },
+    reviews: { eyebrow: "", title: "", description: "" },
+    closing: {
+      title: "",
+      lead: "",
+      primaryCtaLabel: "",
+      primaryCtaHref: "",
+      secondaryCtaLabel: "",
+      secondaryCtaHref: "",
+    },
   };
 }
 

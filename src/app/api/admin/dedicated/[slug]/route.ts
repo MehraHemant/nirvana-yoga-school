@@ -59,6 +59,7 @@ export async function PUT(
     "enquire-now": "enquire",
     booking: "booking",
     "become-an-affiliate": "affiliate",
+    "about-us": "about",
   };
   const expectedKind = EXPECTED_KIND[slug];
   if (body.kind !== expectedKind) {

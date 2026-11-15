@@ -16,7 +16,8 @@
     "db:import:online-courses": "tsx --env-file=.env scripts/import-online-courses-from-live.ts",
     "db:import:kirtan": "tsx --env-file=.env scripts/import-kirtan-course.ts",
     "db:seed:affiliate": "tsx --env-file=.env scripts/seed-affiliate-page.ts",
-    "db:seed:offer-popup": "tsx --env-file=.env scripts/seed-offer-popup.ts"
+    "db:seed:offer-popup": "tsx --env-file=.env scripts/seed-offer-popup.ts",
+    "db:seed:about": "tsx --env-file=.env scripts/seed-about-page.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1106.0",

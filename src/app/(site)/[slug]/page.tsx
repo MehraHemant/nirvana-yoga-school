@@ -23,7 +23,10 @@ export async function generateStaticParams() {
   return slugs
     .filter(
       (slug) =>
-        slug !== "teacher" && slug !== "contact" && !isDedicatedRouteSlug(slug),
+        slug !== "teacher" &&
+        slug !== "contact" &&
+        slug !== "about-us" &&
+        !isDedicatedRouteSlug(slug),
     )
     .map((slug) => ({ slug }));
 }

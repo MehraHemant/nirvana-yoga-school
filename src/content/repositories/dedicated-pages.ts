@@ -1,4 +1,5 @@
 import { normalizeHomeCourseRefs } from "@/content/mappers/home-courses";
+import { pagePath } from "@/content/pages/path";
 import { requireDb } from "@/content/repositories/db-fallback";
 import { resolveGlobalFaqs } from "@/content/repositories/faqs";
 import type {
@@ -6,6 +7,8 @@ import type {
   RepositoryOptions,
 } from "@/content/repositories/fetch";
 import type {
+  AboutPageContent,
+  AboutProgramLink,
   AffiliatePageContent,
   BookingPageContent,
   ContactPageContent,
@@ -13,17 +16,22 @@ import type {
   HomePageContent,
 } from "@/content/types/dedicated-pages";
 import {
+  isAboutPageContent,
   isAffiliatePageContent,
   isBookingPageContent,
   isContactPageContent,
   isEnquirePageContent,
   isHomePageContent,
 } from "@/content/types/dedicated-pages";
+import type { PageType } from "@/content/types/page-ref";
 import type {
   HomeFaqsContent,
   ReviewsContent,
 } from "@/content/types/shared-sections";
+import { isPageModulesDocument } from "@/lib/cms/db-page-modules";
+import { syncPageFieldsFromModules } from "@/lib/cms/page-modules-builder";
 import {
+  createEmptyAboutPageContent,
   createEmptyAffiliatePageContent,
   createEmptyBookingPageContent,
   createEmptyContactPageContent,
@@ -281,6 +289,159 @@ export async function getAffiliatePageContent(
 
 /** Public slug of the affiliate programme page. */
 export const AFFILIATE_SLUG = "become-an-affiliate";
+
+/** Public slug of the about page. */
+export const ABOUT_SLUG = "about-us";
+
+/**
+ * Keeps program links that name a page.
+ *
+ * @param items - Raw program links
+ */
+function cleanAboutPrograms(items: unknown): AboutProgramLink[] {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter(
+      (item): item is AboutProgramLink =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as AboutProgramLink).slug === "string" &&
+        (item as AboutProgramLink).slug.trim() !== "",
+    )
+    .map((item) => ({
+      slug: item.slug.trim(),
+      title: item.title ?? "",
+      description: item.description ?? "",
+      image: item.image?.trim() || undefined,
+    }));
+}
+
+/**
+ * Merges partial about content with defaults.
+ *
+ * @param value - Raw content_data
+ */
+export function normalizeAboutContent(value: unknown): AboutPageContent {
+  const base = createEmptyAboutPageContent();
+  if (!isAboutPageContent(value)) return structuredClone(base);
+  return {
+    ...base,
+    ...value,
+    hero: { ...base.hero, ...value.hero },
+    intro: {
+      ...base.intro,
+      ...value.intro,
+      paragraphs: value.intro?.paragraphs ?? [],
+    },
+    traditions: {
+      ...base.traditions,
+      ...value.traditions,
+      paragraphs: value.traditions?.paragraphs ?? [],
+      styles: (value.traditions?.styles ?? []).filter((style) => style.name),
+    },
+    training: {
+      ...base.training,
+      ...value.training,
+      paragraphs: value.training?.paragraphs ?? [],
+    },
+    offer: {
+      ...base.offer,
+      ...value.offer,
+      trainings: cleanAboutPrograms(value.offer?.trainings),
+      retreats: cleanAboutPrograms(value.offer?.retreats),
+    },
+    reviews: { ...base.reviews, ...value.reviews },
+    closing: { ...base.closing, ...value.closing },
+  };
+}
+
+/**
+ * Loads about page CMS content.
+ *
+ * @param options - Optional repository options
+ */
+export async function getAboutPageContent(
+  options?: RepositoryOptions,
+): Promise<ContentResult<AboutPageContent>> {
+  return requireDb(async () => {
+    const page = await db.page.findUnique({
+      where: { slug: ABOUT_SLUG },
+      select: { contentData: true },
+    });
+    return normalizeAboutContent(page?.contentData);
+  }, options);
+}
+
+/** About page program card with live URL, price and photo. */
+export type AboutProgramCard = {
+  slug: string;
+  title: string;
+  description: string;
+  href: string;
+  image: string;
+  /** Display price such as "From $899" (blank when the page has no fee) */
+  fee: string;
+};
+
+/**
+ * "649 USD" → "$649", "From 1449 USD" → "From $1,449".
+ *
+ * @param fee - Stored page fee text
+ */
+export function formatAboutFee(fee: string | null | undefined): string {
+  const text = (fee ?? "").trim();
+  const match = text.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+  if (!match) return "";
+  const amount = Math.round(Number(match[1])).toLocaleString("en-US");
+  return /^from\b/i.test(text) ? `From $${amount}` : `$${amount}`;
+}
+
+/**
+ * Resolves about-page program links against published pages. Links whose
+ * page is missing or unpublished are dropped so the page never shows a
+ * dead card.
+ *
+ * @param links - Program links from CMS
+ */
+export async function resolveAboutProgramCards(
+  links: AboutProgramLink[],
+): Promise<AboutProgramCard[]> {
+  const slugs = [...new Set(links.map((link) => link.slug))];
+  if (slugs.length === 0) return [];
+
+  const result = await requireDb(async () =>
+    db.page.findMany({
+      where: { slug: { in: slugs }, published: true },
+      select: {
+        slug: true,
+        type: true,
+        title: true,
+        fee: true,
+        image: true,
+        pageModules: true,
+      },
+    }),
+  );
+  const bySlug = new Map(result.data.map((page) => [page.slug, page]));
+
+  return links.flatMap((link) => {
+    const page = bySlug.get(link.slug);
+    if (!page) return [];
+    const heroImage = isPageModulesDocument(page.pageModules)
+      ? syncPageFieldsFromModules(page.pageModules).image.trim()
+      : "";
+    return [
+      {
+        slug: link.slug,
+        title: link.title || page.title,
+        description: link.description,
+        href: pagePath({ type: page.type as PageType, slug: page.slug }),
+        image: link.image || heroImage || page.image || "",
+        fee: formatAboutFee(page.fee),
+      },
+    ];
+  });
+}
 
 /**
  * Merges partial enquire content with defaults.

@@ -112,7 +112,8 @@ function TypedLayoutEditor({ slug }: { slug: string }) {
       slug === "contact" ||
       slug === "enquire-now" ||
       slug === "booking" ||
-      slug === "become-an-affiliate") &&
+      slug === "become-an-affiliate" ||
+      slug === "about-us") &&
     content
   ) {
     return (
