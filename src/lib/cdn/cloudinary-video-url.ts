@@ -17,8 +17,12 @@ function videoAlreadyTransformed(afterUpload: string): boolean {
  * are left alone.
  *
  * @param url - Original video URL
+ * @param transform - Delivery transform override (e.g. a lighter background-loop profile)
  */
-export function cloudinaryVideoPlaybackUrl(url: string): string {
+export function cloudinaryVideoPlaybackUrl(
+  url: string,
+  transform: string = CLOUDINARY_VIDEO_PLAYBACK,
+): string {
   const trimmed = url.trim();
   const marker = "/video/upload/";
   const idx = trimmed.indexOf(marker);
@@ -30,8 +34,14 @@ export function cloudinaryVideoPlaybackUrl(url: string): string {
 
   const extension = after.match(/\.([^./?#]+)(?:[?#]|$)/i)?.[1]?.toLowerCase();
   const format = extension && extension !== "mp4" ? ",f_mp4" : "";
-  return `${trimmed.slice(0, insertAt)}${CLOUDINARY_VIDEO_PLAYBACK}${format}/${after}`;
+  return `${trimmed.slice(0, insertAt)}${transform}${format}/${after}`;
 }
+
+/** Muted hero loop, phones: small frame, no need for the `best` ladder. */
+export const CLOUDINARY_HERO_LOOP_MOBILE = "c_limit,w_960,q_auto:good";
+
+/** Muted hero loop, desktop: 1080p cap at `good` quality. */
+export const CLOUDINARY_HERO_LOOP_DESKTOP = "c_limit,w_1920,q_auto:good";
 
 /**
  * Builds a sharp Cloudinary poster from a video delivery URL.

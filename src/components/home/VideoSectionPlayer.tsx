@@ -67,6 +67,7 @@ function VideoPlaylistItem({
           <YouTubeThumbImage
             videoId={video.id}
             src={video.thumbnailUrl}
+            maxQuality="mq"
             alt=""
             fill
             sizes="(max-width: 768px) 72vw, (max-width: 1024px) 140px, 160px"

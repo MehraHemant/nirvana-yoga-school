@@ -14,7 +14,9 @@ const sizes = {
   md: "max-w-5xl",
   lg: "max-w-6xl",
   xl: "max-w-7xl",
-  "2xl": "max-w-7xl min-[1400px]:max-w-[92rem]",
+  // 1800px+ only: 1400–1600 is the common Windows 125% DPI band for
+  // 1920 displays, where 92rem was effectively full-bleed.
+  "2xl": "max-w-7xl min-[1800px]:max-w-[min(92rem,90vw)]",
 };
 
 export default function Container({

@@ -29,6 +29,15 @@ const SKIP_PREFIXES = [
   "/admin",
 ];
 
+/** Real user input that marks the visitor as engaged. */
+const ENGAGE_EVENTS = [
+  "pointerdown",
+  "pointermove",
+  "keydown",
+  "scroll",
+  "touchstart",
+] as const;
+
 const FREQUENCY_MS = {
   day: 24 * 60 * 60 * 1000,
   week: 7 * 24 * 60 * 60 * 1000,
@@ -145,11 +154,36 @@ export default function OfferPopup({
       setOpen(false);
       return;
     }
-    const timer = window.setTimeout(
-      () => setOpen(true),
-      preview ? 300 : content.delaySeconds * 1000,
-    );
-    return () => window.clearTimeout(timer);
+    if (preview) {
+      const timer = window.setTimeout(() => setOpen(true), 1200);
+      return () => window.clearTimeout(timer);
+    }
+
+    // Open after the configured delay, but only once the visitor has engaged
+    // with the page — an unprompted modal image otherwise becomes the LCP
+    // element and delays the page's load metrics.
+    let timeUp = false;
+    let engaged = false;
+    const maybeOpen = () => {
+      if (timeUp && engaged) setOpen(true);
+    };
+    const onEngage = () => {
+      engaged = true;
+      maybeOpen();
+    };
+    const timer = window.setTimeout(() => {
+      timeUp = true;
+      maybeOpen();
+    }, content.delaySeconds * 1000);
+    for (const name of ENGAGE_EVENTS) {
+      window.addEventListener(name, onEngage, { once: true, passive: true });
+    }
+    return () => {
+      window.clearTimeout(timer);
+      for (const name of ENGAGE_EVENTS) {
+        window.removeEventListener(name, onEngage);
+      }
+    };
   }, [pathname, enabled, content]);
 
   const dismiss = useCallback(() => {

@@ -69,6 +69,8 @@ html {
   background: var(--background);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   height: 100%;
 }
 
@@ -128,8 +130,9 @@ html.site-quiz-page body {
 }
 
 /*
- * Type scale steps down one notch below 1400px (same breakpoint as the
- * wide container). 1400px and up keeps the previous larger clamps.
+ * Type scale steps down one notch below 1800px (same breakpoint as the
+ * wide container). Keep the compact scale through the common Windows
+ * 125% DPI band (~1536 CSS px on 1920 displays) so text does not jump.
  */
 :root {
   --type-body-size: 1rem;
@@ -143,7 +146,7 @@ html.site-quiz-page body {
   --type-h4-size: clamp(1.0625rem, 0.95rem + 0.22vw, 1.125rem);
 }
 
-@media (min-width: 1400px) {
+@media (min-width: 1800px) {
   :root {
     --type-body-size: clamp(1rem, 0.95rem + 0.22vw, 1.0625rem);
     --type-copy-size: clamp(0.9375rem, 0.91rem + 0.14vw, 1.0625rem);

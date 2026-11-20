@@ -60,13 +60,17 @@ export function buildYouTubeEmbedUrl(videoId: string, autoplay = false) {
   return `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
 }
 
-/** YouTube static thumbnail quality ladder (maxres/sd may 404; hq is reliable). */
-export type YouTubeThumbQuality = "maxres" | "sd" | "hq";
+/**
+ * YouTube static thumbnail quality ladder (maxres/sd may 404; hq is reliable).
+ * `mq` is a small true-16:9 frame (320×180, no letterbox) for tiny tiles.
+ */
+export type YouTubeThumbQuality = "maxres" | "sd" | "hq" | "mq";
 
 const YT_THUMB_FILE: Record<YouTubeThumbQuality, string> = {
   maxres: "maxresdefault.jpg",
   sd: "sddefault.jpg",
   hq: "hqdefault.jpg",
+  mq: "mqdefault.jpg",
 };
 
 /**

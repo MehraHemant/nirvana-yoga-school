@@ -91,6 +91,22 @@ const nextConfig: NextConfig = {
   async redirects() {
     return legacyRedirects;
   },
+  // Vercel serves `public/` with max-age=0 by default; these files rarely change.
+  async headers() {
+    const staticAsset = [
+      {
+        key: "Cache-Control",
+        value: "public, max-age=86400, stale-while-revalidate=604800",
+      },
+    ];
+    return [
+      { source: "/images/:path*", headers: staticAsset },
+      { source: "/fonts/:path*", headers: staticAsset },
+      { source: "/logo.png", headers: staticAsset },
+      { source: "/logo_white.png", headers: staticAsset },
+      { source: "/favicon.png", headers: staticAsset },
+    ];
+  },
 };
 
 export default nextConfig;

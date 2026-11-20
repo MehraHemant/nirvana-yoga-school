@@ -58,7 +58,7 @@ function HeaderCtaControl({
     return (
       <Link
         {...props}
-        className={`nav-link whitespace-nowrap text-sm 2xl:text-base font-medium tracking-wide px-2 py-1.5 transition-colors hover:text-primary  ${lightNav ? "text-white/85" : "text-ink"} ${className}`.trim()}
+        className={`nav-link whitespace-nowrap text-sm min-[1800px]:text-base font-medium tracking-wide px-2 py-1.5 transition-colors hover:text-primary  ${lightNav ? "text-white/85" : "text-ink"} ${className}`.trim()}
       >
         {cta.label}
       </Link>
@@ -136,7 +136,7 @@ function DesktopDropdown({
   const textClass = NavText({
     lightNav,
     className:
-      "nav-link nav-dropdown-trigger whitespace-nowrap text-sm 2xl:text-base font-medium tracking-wide flex items-center gap-1 py-1.5 ",
+      "nav-link nav-dropdown-trigger whitespace-nowrap text-sm min-[1800px]:text-base font-medium tracking-wide flex items-center gap-1 py-1.5 ",
   });
 
   const regularItems = item.items.filter(
@@ -409,7 +409,7 @@ export default function Header({ initialData = null }: HeaderProps) {
   const linkClass = NavText({
     lightNav,
     className:
-      "nav-link whitespace-nowrap text-sm 2xl:text-base font-medium tracking-wide py-1.5 ",
+      "nav-link whitespace-nowrap text-sm min-[1800px]:text-base font-medium tracking-wide py-1.5 ",
   });
 
   useLayoutEffect(() => {
@@ -455,7 +455,7 @@ export default function Header({ initialData = null }: HeaderProps) {
             className="flex items-center shrink-0 group"
             aria-label={logoLightAlt}
           >
-            <div className="header-logo-mark relative h-14 md:h-16 xl:h-[4.25rem] 2xl:h-20 w-[148px] md:w-[168px] xl:w-[120px] 2xl:w-[196px]">
+            <div className="header-logo-mark relative h-14 md:h-16 xl:h-[4.25rem] min-[1800px]:h-20 w-[148px] md:w-[168px] xl:w-[120px] min-[1800px]:w-[196px]">
               <Image
                 src={logoDark}
                 alt={logoDarkAlt}
@@ -476,7 +476,7 @@ export default function Header({ initialData = null }: HeaderProps) {
           </Link>
 
           <nav
-            className="hidden xl:flex min-w-0 items-center gap-3 2xl:gap-5"
+            className="hidden xl:flex min-w-0 items-center gap-3 min-[1800px]:gap-5"
             aria-label="Primary"
           >
             {navigation.map((item) =>
@@ -498,7 +498,7 @@ export default function Header({ initialData = null }: HeaderProps) {
             )}
           </nav>
 
-          <div className="hidden xl:flex items-center gap-2 2xl:gap-3 shrink-0">
+          <div className="hidden xl:flex items-center gap-2 min-[1800px]:gap-3 shrink-0">
             {ctas.map((cta, index) => {
               const prev = index > 0 ? ctas[index - 1] : null;
               const showDivider =

@@ -18,6 +18,8 @@ const lora = Lora({
   style: ["normal", "italic"],
   variable: "--font-quote",
   display: "swap",
+  // Pull-quote face only — fetch when a quote renders, not on every page.
+  preload: false,
 });
 
 const FALLBACK_SITE_URL = "https://www.nirvanayogaschoolindia.com";

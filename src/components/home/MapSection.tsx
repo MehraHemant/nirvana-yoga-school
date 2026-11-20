@@ -1,3 +1,4 @@
+import LazyIframe from "@/components/ui/LazyIframe";
 import type { HomeMapSectionContent } from "@/content/types/dedicated-pages";
 import type { SiteMapContent } from "@/content/types/shared-sections";
 import { shouldRenderSection } from "@/lib/cms/section-visibility";
@@ -42,15 +43,7 @@ export default function MapSection({
       id={sectionId}
       className={`w-full section-padding-y ${className}`}
     >
-      <iframe
-        title={map.iframeTitle}
-        src={map.embedUrl}
-        className="w-full border-0"
-        style={{ height: "50vh" }}
-        loading="lazy"
-        referrerPolicy="no-referrer-when-downgrade"
-        allowFullScreen
-      />
+      <LazyIframe title={map.iframeTitle} src={map.embedUrl} />
     </section>
   );
 }

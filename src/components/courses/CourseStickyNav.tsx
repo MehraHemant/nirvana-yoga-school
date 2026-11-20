@@ -32,26 +32,25 @@ function getHeaderHeight(): number {
   return document.querySelector("header")?.getBoundingClientRect().height ?? 80;
 }
 
-/** Active = section with the most area visible below the sticky chrome. */
+/**
+ * Active = last nav section whose top has reached/passed the sticky scroll line.
+ * Uses document order so gaps (e.g. Food between Lodging and Dates) keep the
+ * prior tab — avoiding “most visible” ties that fall through to FAQ.
+ *
+ * @param line - Viewport Y of sticky chrome bottom
+ * @param navItems - Sticky nav anchors in page order
+ */
 function resolveActiveSection(
   line: number,
   navItems: StickyNavItem[],
 ): NavSectionId {
   let active = navItems[0]?.id ?? "#overview";
-  let mostVisible = 0;
 
   for (const item of navItems) {
     const el = document.getElementById(item.id.slice(1));
     if (!el) continue;
 
-    const { top, bottom } = el.getBoundingClientRect();
-    const visible = Math.max(
-      0,
-      Math.min(bottom, window.innerHeight) - Math.max(top, line),
-    );
-
-    if (visible >= mostVisible) {
-      mostVisible = visible;
+    if (el.getBoundingClientRect().top <= line + 1) {
       active = item.id;
     }
   }

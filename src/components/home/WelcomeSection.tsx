@@ -158,6 +158,7 @@ function WelcomeVideoPlayer({
           <YouTubeThumbImage
             videoId={youtubeId}
             src={posterSrc}
+            maxQuality="sd"
             alt=""
             fill
             sizes="(max-width: 1024px) 100vw, 480px"

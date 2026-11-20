@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { MediaLightbox, YouTubeThumbImage } from "@/components/ui";
 import { cmsImageCursorClass } from "@/content/types/cms-image";
 import { Play } from "@/icons";
+import { youTubeThumbnailUrl } from "@/lib/youtube";
 import {
   type CourseHeroProps,
   useHeldHeroSrc,
@@ -13,6 +14,16 @@ import {
   ytTitle,
 } from "../hero-variants/shared";
 import { HERO_IMAGE_QUALITY, heroStageImageProps } from "./hero-image";
+
+/**
+ * Small true-16:9 YouTube poster (`mqdefault`, 320px) for the ~160px rail tiles.
+ * `maxresdefault` is ~150 KB each and is not resized by the image loader.
+ *
+ * @param id - YouTube video id
+ */
+function ytRailThumb(id: string): string {
+  return youTubeThumbnailUrl(id, "mq");
+}
 
 export type ElegantGallery = ReturnType<typeof useHeroGallery>;
 export type ElegantHeroProps = CourseHeroProps;
@@ -268,7 +279,7 @@ export function MediaRail({
             >
               <YouTubeThumbImage
                 videoId={id}
-                src={ytThumb(id)}
+                src={ytRailThumb(id)}
                 alt=""
                 fill
                 loading="lazy"

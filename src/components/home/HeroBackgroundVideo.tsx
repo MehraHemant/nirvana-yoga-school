@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { HomeHeroVideoContent } from "@/content/types/dedicated-pages";
-import { cloudinaryVideoPlaybackUrl } from "@/lib/cdn/cloudinary-video-url";
+import {
+  CLOUDINARY_HERO_LOOP_DESKTOP,
+  CLOUDINARY_HERO_LOOP_MOBILE,
+  cloudinaryVideoPlaybackUrl,
+} from "@/lib/cdn/cloudinary-video-url";
 import {
   HERO_POSTER_MOBILE_MEDIA,
   HERO_POSTER_SIZES,
@@ -14,6 +18,60 @@ type HeroBackgroundVideoProps = {
   /** CMS hero video sources; falls back to defaults */
   video?: HomeHeroVideoContent;
 };
+
+/** Delay after `load` before the desktop loop may start downloading. */
+const DESKTOP_VIDEO_DELAY_MS = 3000;
+
+/**
+ * Calls `start` once it is cheap to begin the hero loop: never with Save-Data
+ * or reduced motion, on phones after the first touch/scroll/key, and on larger
+ * screens a few seconds after `load`. Keeps the multi-MB loop off the
+ * critical path so the poster is what gets measured and painted first.
+ *
+ * @param start - Invoked at most once when playback may begin
+ * @returns Cleanup that cancels the pending start
+ */
+function whenHeroVideoMayStart(start: () => void): () => void {
+  const nav: Navigator & { connection?: { saveData?: boolean } } = navigator;
+  if (
+    nav.connection?.saveData ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return () => {};
+  }
+
+  const isPhone = window.matchMedia("(max-width: 767px)").matches;
+  const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+  let timer = 0;
+  let done = false;
+
+  const cleanup = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("load", arm);
+    for (const name of events) window.removeEventListener(name, fire);
+  };
+  const fire = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+    start();
+  };
+  function arm() {
+    if (isPhone) return;
+    timer = window.setTimeout(fire, DESKTOP_VIDEO_DELAY_MS);
+  }
+
+  if (isPhone) {
+    for (const name of events) {
+      window.addEventListener(name, fire, { once: true, passive: true });
+    }
+  } else if (document.readyState === "complete") {
+    arm();
+  } else {
+    window.addEventListener("load", arm, { once: true });
+  }
+  return cleanup;
+}
 
 /**
  * Full-bleed hero background. The CMS poster stays visible until the muted
@@ -37,6 +95,7 @@ export default function HeroBackgroundVideo({
   const posterKey = `${mobilePoster}|${desktopPoster}`;
   const [seenPoster, setSeenPoster] = useState(posterKey);
   const [fetchVideo, setFetchVideo] = useState(!hasPoster);
+  const [mayStart, setMayStart] = useState(false);
   if (seenPoster !== posterKey) {
     setSeenPoster(posterKey);
     setPlaying(false);
@@ -50,10 +109,12 @@ export default function HeroBackgroundVideo({
     ? responsiveImageAttrs(desktopPoster, HERO_POSTER_SIZES)
     : null;
 
+  useEffect(() => whenHeroVideoMayStart(() => setMayStart(true)), []);
+
   // Start playback only after the poster has had the network to itself.
   // biome-ignore lint/correctness/useExhaustiveDependencies: mobileSrc/desktopSrc intentionally re-run the effect
   useEffect(() => {
-    if (!fetchVideo) return;
+    if (!fetchVideo || !mayStart) return;
     const el = videoRef.current;
     if (!el) return;
 
@@ -85,7 +146,7 @@ export default function HeroBackgroundVideo({
       observer.disconnect();
       el.removeEventListener("playing", markReady);
     };
-  }, [fetchVideo, mobileSrc, desktopSrc]);
+  }, [fetchVideo, mayStart, mobileSrc, desktopSrc]);
 
   return (
     <>
@@ -119,7 +180,7 @@ export default function HeroBackgroundVideo({
         </picture>
       ) : null}
 
-      {fetchVideo && hasMp4 ? (
+      {fetchVideo && mayStart && hasMp4 ? (
         <video
           ref={videoRef}
           className={`absolute inset-0 h-full w-full object-cover animate-hero-zoom transition-opacity duration-500 motion-reduce:transition-none ${playing ? "opacity-100" : "opacity-0"}`}
@@ -132,14 +193,20 @@ export default function HeroBackgroundVideo({
         >
           {mobileSrc ? (
             <source
-              src={cloudinaryVideoPlaybackUrl(mobileSrc)}
+              src={cloudinaryVideoPlaybackUrl(
+                mobileSrc,
+                CLOUDINARY_HERO_LOOP_MOBILE,
+              )}
               type="video/mp4"
               media="(max-width: 768px)"
             />
           ) : null}
           {desktopSrc ? (
             <source
-              src={cloudinaryVideoPlaybackUrl(desktopSrc)}
+              src={cloudinaryVideoPlaybackUrl(
+                desktopSrc,
+                CLOUDINARY_HERO_LOOP_DESKTOP,
+              )}
               type="video/mp4"
             />
           ) : null}
