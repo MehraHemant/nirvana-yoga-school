@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
 
 import {
-  isLocalMediaConfigured,
-  localDeleteUpload,
-  localPutUpload,
-} from "@/lib/cdn/local-media";
+  ftpDeleteUpload,
+  ftpPutUpload,
+  isFtpMediaConfigured,
+} from "@/lib/cdn/ftp-media";
 
 /**
- * Local media storage on the same Hostinger Node app: files under
- * `${MEDIA_UPLOAD_DIR}/` (default `<cwd>/uploads`), public at
- * `${MEDIA_PUBLIC_URL}/uploads/...`, served by `GET /uploads/[...path]`.
+ * Media host on the Hostinger media subdomain: files under `uploads/`,
+ * public at `${MEDIA_PUBLIC_URL}/uploads/...`.
  *
- * Set `MEDIA_UPLOAD_DIR` outside Hostinger `hbuilds/` so redeploys keep files.
+ * Upload/delete use FTPS (`HOSTINGER_FTP_*` via `ftp-media.ts`). The Next app
+ * only stores public URLs — it does not serve files from local disk.
  * Keys include a content hash so URL changes invalidate long-lived caches.
  */
 
@@ -31,15 +31,15 @@ const ALLOWED_EXT = new Set([
 const KEY_RE =
   /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9._-]*){0,4}\.([a-z0-9]{2,5})$/;
 
-/** Public base, e.g. `https://example.com` (no trailing slash). */
+/** Public base, e.g. `https://media.example.com` (no trailing slash). */
 export function mediaPublicBase(): string | null {
   const base = process.env.MEDIA_PUBLIC_URL?.trim().replace(/\/+$/, "");
   return base || null;
 }
 
-/** Whether uploads are configured (`MEDIA_PUBLIC_URL` + local disk). */
+/** Whether uploads are configured (`MEDIA_PUBLIC_URL` + FTPS credentials). */
 export function isMediaHostConfigured(): boolean {
-  return Boolean(mediaPublicBase() && isLocalMediaConfigured());
+  return Boolean(mediaPublicBase() && isFtpMediaConfigured());
 }
 
 /**
@@ -111,7 +111,7 @@ function assertSafeMediaKey(key: string): void {
 }
 
 /**
- * Stores a file on local disk under `MEDIA_UPLOAD_DIR`.
+ * Stores a file on the media host over FTPS.
  *
  * @param key - Path under `uploads/` (from {@link buildMediaKey})
  * @param buffer - File bytes
@@ -131,7 +131,7 @@ export async function putMediaFile(
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await localPutUpload(key, buffer);
+      await ftpPutUpload(key, buffer);
       return { url: mediaHostUrl(key), sizeBytes: buffer.length };
     } catch (error) {
       if ((error as { permanent?: boolean }).permanent) throw error;
@@ -143,7 +143,7 @@ export async function putMediaFile(
 }
 
 /**
- * Removes a file from local disk. Missing files are not an error.
+ * Removes a file from the media host over FTPS. Missing files are not an error.
  *
  * @param key - Path under `uploads/`
  */
@@ -156,7 +156,7 @@ export async function deleteMediaFile(key: string): Promise<void> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await localDeleteUpload(key);
+      await ftpDeleteUpload(key);
       return;
     } catch (error) {
       if ((error as { permanent?: boolean }).permanent) throw error;

@@ -10,7 +10,7 @@ import type { CdnResourceType, CdnUploadResult } from "@/lib/cdn/types";
 import { resourceTypeFromMime } from "@/lib/cdn/upload-validation";
 
 /**
- * All uploads go to local disk on the same Hostinger Node app:
+ * All uploads go to the media subdomain over FTPS:
  * - images → compressed to ≤150 KB WebP (≤1920px)
  * - PDFs and videos → stored unchanged (no transcoding; upload web-ready MP4s)
  */
@@ -106,7 +106,7 @@ export async function uploadPdf(
 }
 
 /**
- * Deletes a stored file from local media when the URL matches.
+ * Deletes a stored file from the media host when the URL matches.
  *
  * @param asset - Stored URL and optional CDN key
  */

@@ -90,7 +90,7 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "media.nirvanayogaschoolrishikesh.com",
       },
-      // Current `MEDIA_PUBLIC_URL` host (main site or media origin).
+      // Current `MEDIA_PUBLIC_URL` host when it differs from the known media subdomain.
       ...(cdnHost && cdnHost !== "media.nirvanayogaschoolrishikesh.com"
         ? [{ protocol: "https" as const, hostname: cdnHost }]
         : []),

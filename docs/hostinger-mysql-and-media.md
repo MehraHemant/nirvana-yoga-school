@@ -1,8 +1,8 @@
 # Hostinger: MySQL database and media storage
 
-The Next.js app, MySQL, and media files all live on the same Hostinger account
-(same File Manager). Cloudinary is not used for new uploads. No PHP,
-`api.php`, or `.htaccess` media handlers are required.
+The Next.js app and MySQL live on Hostinger. Media files live on the **media
+subdomain** file manager and are reached by public URL. Cloudinary is not used
+for new uploads. No PHP, `api.php`, or `.htaccess` media handlers are required.
 
 ## Database (MariaDB)
 
@@ -30,77 +30,39 @@ The Next.js app, MySQL, and media files all live on the same Hostinger account
 | booleans | `TINYINT(1)`: read with `sqlBool()` |
 | JSON columns | stored as text: read with `parseJson()` |
 
-## Media (local disk on the Node app)
+## Media (remote URL + FTPS)
 
-Upload and delete use the Node filesystem. Public URLs are served by the Next.js
-route `GET /uploads/[...path]`.
+The Next app does **not** store or serve media from local disk. Public URLs
+point at the media subdomain; upload/delete go over FTPS into that account's
+`uploads/` tree.
 
-- Disk root: `MEDIA_UPLOAD_DIR` (default `<app cwd>/uploads`). Contains
-  `cms/`, `pdfs/`, `videos/`.
-- Public URLs: `https://<MEDIA_PUBLIC_URL>/uploads/...` — set `MEDIA_PUBLIC_URL`
-  to the **main site origin** (same domain as the app), e.g.
-  `https://nirvanayogaschoolrishikesh.com`.
+- Public files: `https://<MEDIA_PUBLIC_URL>/uploads/...` (e.g.
+  `https://media.nirvanayogaschoolrishikesh.com/uploads/...`).
+- The FTP account root is the media subdomain folder.
 - Runtime path: admin APIs → `src/lib/cdn/storage.ts` → `media-host.ts` →
-  `local-media.ts` (Node `fs`).
+  `ftp-media.ts` (`basic-ftp` + `HOSTINGER_FTP_*`).
+- Optional setup check: `npm run media:verify-ftp` (credentials + ensure
+  `uploads/` exists). It does not deploy any server-side scripts.
 - Videos and PDFs are stored unchanged (no transcoding): upload web-ready MP4s.
 - Every image is stored as ≤150 KB (WebP, ≤1920 px wide; already-small JPEG/PNG/WebP
   files are kept as they are).
-- Filenames include a content hash so long-lived `Cache-Control` is safe.
+- Filenames include a content hash so long-lived CDN/`Cache-Control` is safe.
 
-### Persistent directory on Hostinger Node (required in production)
+Keep existing files under the media subdomain `uploads/` (`cms/`, `pdfs/`,
+`videos/`). Delete leftover `api.php` / `_config.php` / `.htaccess` on that
+host if they are still present — the app does not use them.
 
-Hostinger Node deploys overwrite `hbuilds/` and `public_html` on every deploy.
-Do **not** store uploads inside the deploy folder.
-
-Recommended layout (File Manager):
-
-```text
-/home/{username}/domains/{domain}/
-├── hbuilds/          ← overwritten on deploy — do not put media here
-├── public_html/      ← overwritten on deploy
-└── uploads/          ← persistent; set MEDIA_UPLOAD_DIR to this path
-    ├── cms/
-    ├── pdfs/
-    └── videos/
-```
-
-Example env value:
-
-```text
-MEDIA_UPLOAD_DIR=/home/USER/domains/YOURDOMAIN/uploads
-MEDIA_PUBLIC_URL=https://YOURDOMAIN
-```
-
-Create the `uploads` folder in File Manager (sibling of `hbuilds`), not under
-`hbuilds/current/nodejs`.
-
-### One-time move from the old media subdomain
-
-If files still live on a separate media subdomain / FTP account:
-
-1. In Hostinger File Manager, open the media subdomain folder and locate its
-   `uploads/` tree (`cms/`, `pdfs/`, `videos/`, …).
-2. Copy (or move) those folders into the app domain’s persistent
-   `MEDIA_UPLOAD_DIR` so you end up with
-   `…/uploads/cms/…`, `…/uploads/pdfs/…`, etc. (do not nest an extra
-   `uploads/uploads`).
-3. Set `MEDIA_PUBLIC_URL` to the main site URL and redeploy / restart the Node
-   app.
-4. Existing DB rows that still use `https://media.…/uploads/…` will keep
-   working only while that subdomain still serves those files. To point
-   everything at the main site, update URLs in MySQL (e.g. replace the old
-   media origin with `MEDIA_PUBLIC_URL`), or leave the media subdomain as a
-   temporary redirect/static mirror until you rewrite the rows.
-5. After verifying admin upload + public `/uploads/…` on the main domain, you
-   can remove the unused media subdomain / FTP account.
-
-## Environment variables (Hostinger Node app)
+## Environment variables
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `MYSQL_URL` | yes | MariaDB connection string |
 | `MYSQL_POOL_SIZE` | no | Pool size per process (default 3) |
-| `MEDIA_PUBLIC_URL` | yes | Public origin for media URLs (main site) |
-| `MEDIA_UPLOAD_DIR` | production yes | Absolute path to persistent uploads folder |
+| `MEDIA_PUBLIC_URL` | yes | Public origin for media URLs (media subdomain) |
+| `HOSTINGER_FTP_HOST` | yes (uploads) | FTPS host for the media account |
+| `HOSTINGER_FTP_USER` | yes (uploads) | FTPS username |
+| `HOSTINGER_FTP_PASSWORD` | yes (uploads) | FTPS password (prefer letters/digits; `$` expands in `.env`) |
+| `HOSTINGER_FTP_TLS_NAME` | no | TLS SNI / cert name (default `server.hstgr.io`) |
 
-FTP (`HOSTINGER_FTP_*`) is no longer used for day-to-day uploads.
+`MEDIA_UPLOAD_DIR` is not used. Do not point day-to-day media at the Node app
+filesystem or `GET /uploads/[...path]`.

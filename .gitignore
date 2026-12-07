@@ -24,7 +24,7 @@
 .DS_Store
 *.pem
 
-# Local / Hostinger media uploads (use MEDIA_UPLOAD_DIR in production)
+# Leftover local uploads folder (media is remote via MEDIA_PUBLIC_URL + FTPS)
 /uploads
 
 # debug

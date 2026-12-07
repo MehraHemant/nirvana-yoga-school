@@ -12,9 +12,9 @@ Use:
 - Hostinger MySQL/MariaDB for CMS data access
 - JWT cookies
 - Route handlers
-- Media upload/delete via Next.js local disk (`storage.ts` → `media-host.ts` →
-  `local-media.ts`), served at `/uploads/...`. Do not add PHP, `api.php`,
-  `.htaccess`, or FTPS for day-to-day media.
+- Media upload/delete via FTPS to the media subdomain (`storage.ts` →
+  `media-host.ts` → `ftp-media.ts`). Public URLs use `MEDIA_PUBLIC_URL/uploads/...`.
+  Do not add PHP, `api.php`, `.htaccess`, or local-disk serving for day-to-day media.
 
 Rules:
 

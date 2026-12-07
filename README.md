@@ -25,8 +25,8 @@ Pages load via `src/content/repositories/*` (file-only for now). Remote fetch fo
 
 ## Media storage
 
-CMS uploads (images, PDFs, videos) are stored on local disk on the same
-Hostinger Node app and served at `/uploads/...`. See
+CMS uploads (images, PDFs, videos) live on the media subdomain. Public URLs are
+`${MEDIA_PUBLIC_URL}/uploads/...`; the Next app uploads/deletes over FTPS. See
 [docs/hostinger-mysql-and-media.md](./docs/hostinger-mysql-and-media.md).
 
 See [AGENTS.md](./AGENTS.md) for architecture.

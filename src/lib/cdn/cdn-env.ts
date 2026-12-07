@@ -1,5 +1,5 @@
 /**
- * Hostname of `MEDIA_PUBLIC_URL` (main site or media origin), for
+ * Hostname of `MEDIA_PUBLIC_URL` (media subdomain), for
  * `next/image` remotePatterns.
  */
 export function mediaPublicHostname(): string | null {

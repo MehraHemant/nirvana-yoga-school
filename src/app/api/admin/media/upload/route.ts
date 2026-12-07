@@ -87,7 +87,7 @@ export async function POST(request: Request) {
   const resourceType = resourceTypeFromMime(file.type);
   if (!isStorageConfigured()) {
     return jsonUnavailable(
-      "Media storage not configured. Set MEDIA_PUBLIC_URL (and optionally MEDIA_UPLOAD_DIR).",
+      "Media storage not configured. Set MEDIA_PUBLIC_URL and HOSTINGER_FTP_*.",
     );
   }
   const validationError = validateMediaUpload({
