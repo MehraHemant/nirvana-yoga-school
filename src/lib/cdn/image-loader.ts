@@ -1,24 +1,44 @@
 import type { ImageLoaderProps } from "next/image";
-import {
-  cloudinaryImageLoader,
-  isResizableCloudinaryImage,
-} from "./cloudinary-thumb-url";
 
 /**
- * Site-wide `next/image` loader (`images.loaderFile`). Images resize on their
- * own CDN instead of being re-encoded by the Vercel image optimizer:
+ * Appends width (and quality) query params so Next.js treats the loader as
+ * width-aware. Hosts without a resize API ignore these params.
  *
- * - Cloudinary uploads → `c_limit,w_,f_avif,q_auto:best` (thumbs: `q_auto:good`)
- * - Unsplash → its `w` / `q` / `auto=format` params
- * - ImageKit → `f-auto`, `c-at_max`, and a width cap
- * - Local files and already-transformed URLs are served as-is. A custom loader
- *   disables `/_next/image`, so those files are not run through Vercel as well.
+ * @param src - Image URL from `next/image`
+ * @param width - Requested pixel width
+ * @param quality - Optional JPEG/WebP quality (1–100)
+ */
+function withWidthParams(
+  src: string,
+  width: number,
+  quality?: number,
+): string {
+  if (/^https?:\/\//i.test(src)) {
+    const url = new URL(src);
+    url.searchParams.set("w", String(width));
+    if (quality != null) {
+      url.searchParams.set("q", String(quality));
+    }
+    return url.toString();
+  }
+
+  const join = src.includes("?") ? "&" : "?";
+  const parts = [`w=${width}`];
+  if (quality != null) {
+    parts.push(`q=${quality}`);
+  }
+  return `${src}${join}${parts.join("&")}`;
+}
+
+/**
+ * Site-wide `next/image` loader (`images.loaderFile`). Media-host files are
+ * served as stored (width/quality appended for Next srcset). Unsplash and
+ * ImageKit still accept real transform params.
  *
  * @param props - Loader props from `next/image`
  */
 export default function imageLoader(props: ImageLoaderProps): string {
   const { src, width, quality } = props;
-  if (isResizableCloudinaryImage(src)) return cloudinaryImageLoader(props);
 
   if (src.startsWith("https://images.unsplash.com/")) {
     const url = new URL(src);
@@ -37,5 +57,5 @@ export default function imageLoader(props: ImageLoaderProps): string {
     return url.toString();
   }
 
-  return src;
+  return withWidthParams(src, width, quality);
 }
