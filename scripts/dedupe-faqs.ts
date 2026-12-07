@@ -1,7 +1,8 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 import { normalizeFaqQuestion } from "../src/lib/cms/faq-utils";
-import { getPool } from "../src/lib/db/node";
+import type { PoolConnection } from "mysql2/promise";
+import { closePool, getPool, prepareSql } from "../src/lib/db/node";
 
 type FaqRow = {
   id: string;
@@ -47,6 +48,29 @@ type PgClient = {
 };
 
 const dryRun = process.argv.includes("--dry-run");
+
+/**
+ * Wraps a MySQL connection in the `{ rows, rowCount }` query shape this
+ * script was written against.
+ *
+ * @param conn - Pooled MySQL connection
+ */
+function asPgClient(conn: PoolConnection): PgClient {
+  return {
+    async query(text, values = []) {
+      const prepared = prepareSql(text, values);
+      const [result] = await conn.query(prepared.sql, prepared.values);
+      if (Array.isArray(result)) {
+        return {
+          rows: result as Array<Record<string, unknown>>,
+          rowCount: result.length,
+        };
+      }
+      const header = result as { affectedRows?: number };
+      return { rows: [], rowCount: header.affectedRows ?? 0 };
+    },
+  };
+}
 
 /**
  * Picks the canonical FAQ to keep within a duplicate group.
@@ -95,7 +119,7 @@ function mergeAssignmentExtras(
 async function loadFaqs(client: PgClient): Promise<FaqRow[]> {
   const result = await client.query(
     `SELECT f."id", f."question", f."answer", f."category", f."admin_tag", f."created_at",
-            COUNT(a."id")::int AS assignment_count
+            COUNT(a."id") AS assignment_count
      FROM "faqs" f
      LEFT JOIN "page_faq_assignments" a ON a."faq_id" = f."id"
      GROUP BY f."id"
@@ -309,7 +333,7 @@ async function dedupeGroups(
           if (!dryRun) {
             await client.query(
               `UPDATE "page_faq_assignments"
-               SET "sort_order" = $1, "extras" = $2::jsonb
+               SET "sort_order" = $1, "extras" = $2
                WHERE "id" = $3`,
               [sortOrder, JSON.stringify(extras), existing.id],
             );
@@ -374,17 +398,17 @@ function printDuplicatePreview(groups: DuplicateGroup[]): void {
  * Deduplicates FAQ catalog rows by normalized question text.
  */
 async function main(): Promise<void> {
-  if (!process.env.NEON_DB_POSTGRES_URL?.trim()) {
-    throw new Error("NEON_DB_POSTGRES_URL is required.");
+  if (!process.env.MYSQL_URL?.trim()) {
+    throw new Error("MYSQL_URL is required.");
   }
 
-  const pool = getPool();
-  const client = await pool.connect();
+  const connection = await getPool().getConnection();
+  const client = asPgClient(connection);
 
   try {
     const beforeFaqs = await loadFaqs(client);
     const beforeAssignments = await client.query(
-      `SELECT COUNT(*)::int AS count FROM "page_faq_assignments"`,
+      `SELECT COUNT(*) AS count FROM "page_faq_assignments"`,
     );
     const beforeAssignmentCount = Number(beforeAssignments.rows[0]?.count ?? 0);
 
@@ -412,14 +436,14 @@ async function main(): Promise<void> {
       return;
     }
 
-    await client.query("BEGIN");
+    await connection.beginTransaction();
     try {
       const stats = await dedupeGroups(client, groups);
-      await client.query("COMMIT");
+      await connection.commit();
 
       const afterFaqs = await loadFaqs(client);
       const afterAssignments = await client.query(
-        `SELECT COUNT(*)::int AS count FROM "page_faq_assignments"`,
+        `SELECT COUNT(*) AS count FROM "page_faq_assignments"`,
       );
       const afterAssignmentCount = Number(afterAssignments.rows[0]?.count ?? 0);
 
@@ -434,12 +458,12 @@ async function main(): Promise<void> {
         `Merged groups=${stats.duplicateGroups}, removed=${stats.faqsRemoved}, repointed=${stats.assignmentsRepointed}, merged=${stats.assignmentsMerged}, deleted=${stats.assignmentsDeleted}, enriched=${stats.canonicalEnriched}.`,
       );
     } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
+      await connection.rollback().catch(() => undefined);
       throw error;
     }
   } finally {
-    client.release();
-    await pool.end();
+    connection.release();
+    await closePool();
   }
 }
 

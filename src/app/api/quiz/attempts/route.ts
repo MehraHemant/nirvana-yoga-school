@@ -85,7 +85,7 @@ export async function GET() {
 export async function POST(request: Request) {
   if (!isDbEnabled()) {
     return jsonUnavailable(
-      "Database not configured. Set NEON_DB_POSTGRES_URL.",
+      "Database not configured. Set MYSQL_URL.",
     );
   }
 

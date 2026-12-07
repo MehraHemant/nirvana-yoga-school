@@ -6,8 +6,9 @@
  */
 export { type DbClient, db, type ModelDelegate } from "./client";
 export { createId } from "./ids";
-export { parseJson, stringifyJson } from "./json";
+export { parseJson, sqlBool, stringifyJson } from "./json";
 export {
+  closePool,
   getPool,
   isContentItemsSchemaReady,
   isContentTypesSchemaReady,
@@ -16,6 +17,7 @@ export {
 } from "./pool";
 export {
   execute,
+  prepareSql,
   queryOne,
   queryRows,
   type SqlConn,

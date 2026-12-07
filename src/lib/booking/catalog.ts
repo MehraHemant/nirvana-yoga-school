@@ -131,7 +131,7 @@ async function loadOfferRoomsAndBatches(pageId: string): Promise<{
 export async function getCourseBookingCatalog(): Promise<BookingProgram[]> {
   if (!isDbEnabled()) {
     throw new Error(
-      "NEON_DB_POSTGRES_URL is required for the booking catalog.",
+      "MYSQL_URL is required for the booking catalog.",
     );
   }
 
@@ -174,7 +174,7 @@ export async function getCourseBookingCatalog(): Promise<BookingProgram[]> {
 export async function getRetreatBookingCatalog(): Promise<BookingProgram[]> {
   if (!isDbEnabled()) {
     throw new Error(
-      "NEON_DB_POSTGRES_URL is required for the booking catalog.",
+      "MYSQL_URL is required for the booking catalog.",
     );
   }
 

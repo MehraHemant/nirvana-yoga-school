@@ -93,7 +93,7 @@ async function findFaqByNormalizedQuestion(
   const row = await queryOne<Record<string, unknown>>(
     `SELECT "id", "question", "answer", "category", "admin_tag", "created_at", "updated_at"
      FROM "faqs"
-     WHERE lower(trim(regexp_replace("question", '\\s+', ' ', 'g'))) = $1
+     WHERE LOWER(TRIM(REGEXP_REPLACE("question", '[[:space:]]+', ' '))) = $1
      LIMIT 1`,
     [normalized],
   );

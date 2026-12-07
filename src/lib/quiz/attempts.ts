@@ -22,11 +22,11 @@ export function ensureQuizAttemptsTable(): Promise<void> {
     quizAttemptsReady = (async () => {
       await db.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "quiz_attempts" (
-          "id" TEXT PRIMARY KEY,
-          "user_id" TEXT NOT NULL,
-          "completed_at" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          "score" INTEGER NOT NULL
-        )
+          "id" VARCHAR(191) NOT NULL PRIMARY KEY,
+          "user_id" VARCHAR(191) NOT NULL,
+          "completed_at" DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          "score" INT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
       `);
       await db.$executeRawUnsafe(`
         CREATE INDEX IF NOT EXISTS "quiz_attempts_user_completed_idx"
@@ -35,13 +35,13 @@ export function ensureQuizAttemptsTable(): Promise<void> {
       // Earlier attempts came from the fixed 10-question, 10-point demo quiz.
       await db.$executeRawUnsafe(`
         ALTER TABLE "quiz_attempts"
-          ADD COLUMN IF NOT EXISTS "max_score" INTEGER NOT NULL DEFAULT 100,
-          ADD COLUMN IF NOT EXISTS "total_questions" INTEGER NOT NULL DEFAULT 10,
-          ADD COLUMN IF NOT EXISTS "correct_count" INTEGER,
-          ADD COLUMN IF NOT EXISTS "incorrect_count" INTEGER,
-          ADD COLUMN IF NOT EXISTS "skipped_count" INTEGER,
-          ADD COLUMN IF NOT EXISTS "duration_ms" INTEGER,
-          ADD COLUMN IF NOT EXISTS "answers" JSONB
+          ADD COLUMN IF NOT EXISTS "max_score" INT NOT NULL DEFAULT 100,
+          ADD COLUMN IF NOT EXISTS "total_questions" INT NOT NULL DEFAULT 10,
+          ADD COLUMN IF NOT EXISTS "correct_count" INT NULL,
+          ADD COLUMN IF NOT EXISTS "incorrect_count" INT NULL,
+          ADD COLUMN IF NOT EXISTS "skipped_count" INT NULL,
+          ADD COLUMN IF NOT EXISTS "duration_ms" INT NULL,
+          ADD COLUMN IF NOT EXISTS "answers" LONGTEXT NULL
       `);
     })().catch((error: unknown) => {
       quizAttemptsReady = null;
@@ -231,9 +231,11 @@ export async function recordQuizAttempt(
   const monthStart = startOfKolkataMonth();
 
   const used = await db.$transaction(async () => {
-    await db.$executeRawUnsafe(
-      `SELECT pg_advisory_xact_lock(hashtext(?)::bigint)`,
-      `quiz-attempts:${userId}`,
+    // Lock the account row until commit so two submissions from the same
+    // user cannot both pass the monthly-limit check.
+    await db.$queryRawUnsafe(
+      `SELECT "id" FROM "site_users" WHERE "id" = ? FOR UPDATE`,
+      userId,
     );
     const count = await db.quizAttempt.count({
       where: { userId, completedAt: { gte: monthStart } },
@@ -243,7 +245,7 @@ export async function recordQuizAttempt(
       `INSERT INTO "quiz_attempts"
          ("id", "user_id", "completed_at", "score", "max_score", "total_questions",
           "correct_count", "incorrect_count", "skipped_count", "duration_ms", "answers")
-       VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?::jsonb)`,
+       VALUES (?, ?, NOW(3), ?, ?, ?, ?, ?, ?, ?, ?)`,
       createId(),
       userId,
       graded.score,

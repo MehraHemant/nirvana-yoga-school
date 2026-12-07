@@ -252,9 +252,9 @@ export async function getBookingStats() {
       Array<{ confirmed: number; pending: number; deleted: number }>
     >(
       `SELECT
-         COUNT(*) FILTER (WHERE "status" = 'confirmed' AND "deleted_at" IS NULL)::int AS confirmed,
-         COUNT(*) FILTER (WHERE "status" = 'pending_payment' AND "deleted_at" IS NULL)::int AS pending,
-         COUNT(*) FILTER (WHERE "deleted_at" IS NOT NULL)::int AS deleted
+         COALESCE(SUM(CASE WHEN "status" = 'confirmed' AND "deleted_at" IS NULL THEN 1 ELSE 0 END), 0) AS confirmed,
+         COALESCE(SUM(CASE WHEN "status" = 'pending_payment' AND "deleted_at" IS NULL THEN 1 ELSE 0 END), 0) AS pending,
+         COALESCE(SUM(CASE WHEN "deleted_at" IS NOT NULL THEN 1 ELSE 0 END), 0) AS deleted
        FROM "bookings"`,
     ),
     db.booking.findMany({

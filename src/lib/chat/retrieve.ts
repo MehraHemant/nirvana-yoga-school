@@ -2,7 +2,7 @@ import "server-only";
 
 import type { RetrievedChunk } from "@/content/types/chat";
 import { embedText } from "@/lib/ai/embeddings";
-import { db } from "@/lib/db";
+import { db, parseJson } from "@/lib/db";
 import { isQdrantConfigured, searchQdrantChunks } from "./qdrant";
 import { getChatSiteOrigin, toPublicUrl } from "./site-url";
 
@@ -231,8 +231,8 @@ async function retrieveFromKnowledgeBase(
   if (!terms[0]) return [];
 
   const likeParams = terms.map((term) => `%${term}%`);
-  const titleClauses = likeParams.map(() => `"title" ILIKE ?`).join(" OR ");
-  const contentClauses = likeParams.map(() => `"content" ILIKE ?`).join(" OR ");
+  const titleClauses = likeParams.map(() => `LOWER("title") LIKE LOWER(?)`).join(" OR ");
+  const contentClauses = likeParams.map(() => `LOWER("content") LIKE LOWER(?)`).join(" OR ");
 
   type KbRow = {
     title: string;
@@ -334,9 +334,9 @@ async function retrieveFromCms(
 
   if (terms[0]) {
     const likeParams = terms.map((term) => `%${term}%`);
-    const titleOr = likeParams.map(() => `p."title" ILIKE ?`).join(" OR ");
-    const descOr = likeParams.map(() => `p."description" ILIKE ?`).join(" OR ");
-    const slugOr = likeParams.map(() => `p."slug" ILIKE ?`).join(" OR ");
+    const titleOr = likeParams.map(() => `LOWER(p."title") LIKE LOWER(?)`).join(" OR ");
+    const descOr = likeParams.map(() => `LOWER(p."description") LIKE LOWER(?)`).join(" OR ");
+    const slugOr = likeParams.map(() => `LOWER(p."slug") LIKE LOWER(?)`).join(" OR ");
 
     rows = await db.$queryRawUnsafe<PageRow[]>(
       `SELECT p."id", p."slug", p."type", p."title", p."description", p."fee",
@@ -402,7 +402,7 @@ async function retrieveFromCms(
       });
     }
 
-    for (const faq of extractFaqs(row.document)) {
+    for (const faq of extractFaqs(parseJson(row.document, null))) {
       const faqText = `Q: ${faq.question}\nA: ${faq.answer}`;
       const faqScore = relevanceScore(faqText, keywords, fullQuery);
       if (faqScore <= 0) continue;

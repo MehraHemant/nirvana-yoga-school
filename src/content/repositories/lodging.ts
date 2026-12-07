@@ -14,7 +14,7 @@ import type {
 import { roomDisplayTitle } from "@/content/lodging/room-catalog";
 import { normalizeMediaTagKey } from "@/lib/cdn/media-tags";
 import { lodgingAssetToMediaImageMatchSql } from "@/lib/cms/media-usage";
-import { createId, db } from "@/lib/db";
+import { createId, db, parseJson } from "@/lib/db";
 import { requireDb } from "./db-fallback";
 import type { ContentResult, RepositoryOptions } from "./fetch";
 
@@ -73,31 +73,26 @@ function validMediaImageUrlSql(imageAlias: string): string {
  */
 export async function purgeOrphanMediaImages(): Promise<number> {
   const matchSql = lodgingAssetToMediaImageMatchSql("ma", "mi");
-  const result = await db.$queryRawUnsafe<Array<{ count: string | number }>>(
-    `WITH deleted AS (
-       DELETE FROM "media_images" mi
-       WHERE (
-         TRIM(COALESCE(mi."url", '')) = ''
-         OR NOT EXISTS (
-           SELECT 1
-           FROM "media_assets" ma
-           WHERE ${matchSql}
-             AND ma."mime" LIKE 'image/%'
-             AND ma."url" IS NOT NULL
-             AND TRIM(ma."url") <> ''
-         )
+  return db.$executeRawUnsafe(
+    `DELETE mi FROM "media_images" mi
+     WHERE (
+       TRIM(COALESCE(mi."url", '')) = ''
+       OR NOT EXISTS (
+         SELECT 1
+         FROM "media_assets" ma
+         WHERE ${matchSql}
+           AND ma."mime" LIKE 'image/%'
+           AND ma."url" IS NOT NULL
+           AND TRIM(ma."url") <> ''
        )
-       AND NOT EXISTS (
-         SELECT 1 FROM "room_images" ri WHERE ri."media_image_id" = mi."id"
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM "food_images" fi WHERE fi."media_image_id" = mi."id"
-       )
-       RETURNING mi."id"
      )
-     SELECT COUNT(*)::int AS count FROM deleted`,
+     AND NOT EXISTS (
+       SELECT 1 FROM "room_images" ri WHERE ri."media_image_id" = mi."id"
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM "food_images" fi WHERE fi."media_image_id" = mi."id"
+     )`,
   );
-  return Number(result[0]?.count ?? 0);
 }
 
 /**
@@ -113,7 +108,7 @@ export function isAllowedMediaUrl(url: string): boolean {
 }
 
 /**
- * @deprecated Prefer {@link isAllowedMediaUrl} — kept for seed scripts that expect local-only.
+ * @deprecated Prefer {@link isAllowedMediaUrl} — kept for callers that expect local-only.
  * @param url - Candidate media URL
  */
 export function isLocalMediaUrl(url: string): boolean {
@@ -167,35 +162,29 @@ function mapMediaVideo(row: Record<string, unknown>): MediaVideoRecord {
  * @returns Number of newly created lodging rows
  */
 export async function syncMediaAssetsToLodgingImages(): Promise<number> {
-  const inserted = await db.$queryRawUnsafe<Array<{ count: string | number }>>(
-    `WITH inserted AS (
-       INSERT INTO "media_images" ("id", "url", "tag", "title", "alt", "sort", "created_at", "updated_at")
-       SELECT
-         'mi' || replace(gen_random_uuid()::text, '-', ''),
-         ma."url",
-         COALESCE(NULLIF(ma."tags"->>0, ''), ''),
-         COALESCE(NULLIF(TRIM(ma."caption"), ''), NULLIF(TRIM(ma."alt"), ''), 'Untitled'),
-         COALESCE(NULLIF(TRIM(ma."alt"), ''), NULLIF(TRIM(ma."caption"), ''), 'Untitled'),
-         0,
-         CURRENT_TIMESTAMP,
-         CURRENT_TIMESTAMP
-       FROM "media_assets" ma
-       WHERE ma."mime" LIKE 'image/%'
-         AND ma."url" IS NOT NULL
-         AND TRIM(ma."url") <> ''
-         AND (
-           ma."url" LIKE '/%'
-           OR ma."url" LIKE 'https://%'
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM "media_images" mi WHERE mi."url" = ma."url"
-         )
-       ON CONFLICT ("url") DO NOTHING
-       RETURNING "id"
-     )
-     SELECT COUNT(*)::int AS count FROM inserted`,
+  return db.$executeRawUnsafe(
+    `INSERT IGNORE INTO "media_images" ("id", "url", "tag", "title", "alt", "sort", "created_at", "updated_at")
+     SELECT
+       CONCAT('mi', REPLACE(UUID(), '-', '')),
+       ma."url",
+       COALESCE(NULLIF(JSON_VALUE(ma."tags", '$[0]'), ''), ''),
+       COALESCE(NULLIF(TRIM(ma."caption"), ''), NULLIF(TRIM(ma."alt"), ''), 'Untitled'),
+       COALESCE(NULLIF(TRIM(ma."alt"), ''), NULLIF(TRIM(ma."caption"), ''), 'Untitled'),
+       0,
+       CURRENT_TIMESTAMP(3),
+       CURRENT_TIMESTAMP(3)
+     FROM "media_assets" ma
+     WHERE ma."mime" LIKE 'image/%'
+       AND ma."url" IS NOT NULL
+       AND TRIM(ma."url") <> ''
+       AND (
+         ma."url" LIKE '/%'
+         OR ma."url" LIKE 'https://%'
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM "media_images" mi WHERE mi."url" = ma."url"
+       )`,
   );
-  return Number(inserted[0]?.count ?? 0);
 }
 
 /**
@@ -231,13 +220,13 @@ export async function getMediaImages(
       const countRows = await db.$queryRawUnsafe<
         Array<{ count: string | number }>
       >(
-        `SELECT COUNT(*)::int AS count
+        `SELECT COUNT(*) AS count
          FROM "media_images" mi
          WHERE ${validMediaImageUrlSql("mi")}
            AND ${backingAssetSql}
            AND (
              mi."tag" = ?
-             OR lower(regexp_replace(trim(mi."tag"), '[^a-zA-Z0-9]+', '-', 'g')) = ?
+             OR LOWER(REGEXP_REPLACE(TRIM(mi."tag"), '[^a-zA-Z0-9]+', '-')) = ?
            )`,
         tagFilter,
         tagKey,
@@ -250,7 +239,7 @@ export async function getMediaImages(
            AND ${backingAssetSql}
            AND (
              mi."tag" = ?
-             OR lower(regexp_replace(trim(mi."tag"), '[^a-zA-Z0-9]+', '-', 'g')) = ?
+             OR LOWER(REGEXP_REPLACE(TRIM(mi."tag"), '[^a-zA-Z0-9]+', '-')) = ?
            )
          ORDER BY mi."updated_at" DESC, mi."sort" ASC, mi."title" ASC
          LIMIT ? OFFSET ?`,
@@ -263,7 +252,7 @@ export async function getMediaImages(
       const countRows = await db.$queryRawUnsafe<
         Array<{ count: string | number }>
       >(
-        `SELECT COUNT(*)::int AS count
+        `SELECT COUNT(*) AS count
          FROM "media_images" mi
          WHERE ${validMediaImageUrlSql("mi")}
            AND ${backingAssetSql}`,
@@ -381,7 +370,7 @@ export async function getRoomMediaImagesByRoomIds(
     `SELECT ri."room_id", mi."id" AS media_image_id, mi."url", mi."title", mi."alt", ri."sort"
      FROM "room_images" ri
      INNER JOIN "media_images" mi ON mi."id" = ri."media_image_id"
-     WHERE ri."room_id" = ANY($1::text[])
+     WHERE ri."room_id" IN (?)
      ORDER BY ri."sort" ASC`,
     unique,
   );
@@ -555,8 +544,9 @@ export async function upsertFoodMenu(input: {
  * @param value - Raw features JSON / array
  */
 function parseRoomFeatures(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.map((item) => String(item ?? "").trim()).filter(Boolean);
+  const list = parseJson<unknown>(value, null);
+  if (!Array.isArray(list)) return undefined;
+  return list.map((item) => String(item ?? "").trim()).filter(Boolean);
 }
 
 /**
@@ -609,8 +599,8 @@ export async function getPageRoomOffers(
               r."description" AS room_description, r."features" AS room_features
        FROM "page_room_offers" o
        INNER JOIN "rooms" r ON r."id" = o."room_id"
-       WHERE o."page_id" = $1
-         AND ($2::boolean = FALSE OR o."live" = TRUE)
+       WHERE o."page_id" = ?
+         AND (? = FALSE OR o."live" = TRUE)
        ORDER BY o."sort" ASC, r."sort" ASC, r."name" ASC`,
       pageId,
       liveOnly,
@@ -664,8 +654,8 @@ export async function getPricedRoomOffersByPageSlugs(
        FROM "pages" p
        INNER JOIN "page_room_offers" o ON o."page_id" = p."id"
        INNER JOIN "rooms" r ON r."id" = o."room_id"
-       WHERE p."slug" = ANY($1::text[])
-         AND ($2::boolean = FALSE OR o."live" = TRUE)
+       WHERE p."slug" IN (?)
+         AND (? = FALSE OR o."live" = TRUE)
          AND TRIM(BOTH FROM o."price") <> ''
        ORDER BY p."slug" ASC, o."sort" ASC, r."sort" ASC, r."name" ASC`,
       unique,
@@ -737,7 +727,7 @@ export async function getDateBatchesByPageSlugs(
               b."id", b."page_id", b."dates", b."spaces", b."status", b."tone", b."sort"
        FROM "pages" p
        INNER JOIN "page_date_batches" b ON b."page_id" = p."id"
-       WHERE p."slug" = ANY($1::text[])
+       WHERE p."slug" IN (?)
        ORDER BY p."slug" ASC, b."sort" ASC`,
       unique,
     );

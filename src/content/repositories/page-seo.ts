@@ -11,7 +11,7 @@ import {
   pageSeoMetaFromRow,
   pageSeoRowFromMeta,
 } from "@/lib/cms/page-seo-utils";
-import { db, queryOne, queryRows } from "@/lib/db";
+import { db, queryOne, queryRows, sqlBool } from "@/lib/db";
 
 /** Homepage slug — SEO from this page is the default fallback for other pages. */
 export const HOME_PAGE_SLUG = "home";
@@ -237,7 +237,7 @@ function mapContextRow(row: Record<string, unknown>): PageSeoContext {
     image: String(row.image ?? "").trim(),
     fee: String(row.fee ?? "").trim(),
     duration: String(row.duration ?? "").trim(),
-    published: row.published === true || row.published === "true",
+    published: sqlBool(row.published),
     updatedAt:
       updated instanceof Date
         ? updated.toISOString()
@@ -283,7 +283,7 @@ async function loadPublicPagesUncached(): Promise<PublicPageRow[]> {
       ...mapContextRow(row),
       seoTitle: String(row.seo_title ?? "").trim(),
       seoDescription: String(row.seo_description ?? "").trim(),
-      noIndex: row.no_index === true,
+      noIndex: sqlBool(row.no_index),
     }))
     .filter((row) => !row.noIndex && !NON_DOCUMENT_SLUGS.has(row.slug));
 }

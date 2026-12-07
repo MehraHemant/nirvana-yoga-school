@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { QueryResultRow } from "@neondatabase/serverless";
 import { createId } from "./ids";
 import { parseJson, stringifyJson } from "./json";
 import { columnOf, MODELS, type ModelMeta, type ModelName } from "./models";
-import { getPool } from "./pool";
+import { closePool, getPool } from "./pool";
 import {
   execute,
+  type QueryResultRow,
   queryOne,
   queryRows,
   type SqlConn,
@@ -298,7 +298,7 @@ function prepareWriteValue(
 }
 
 /**
- * Maps a raw Postgres row to camelCase JS object with JSON/boolean coercion.
+ * Maps a raw MySQL row to camelCase JS object with JSON/boolean coercion.
  *
  * @param model - Model metadata
  * @param row - Driver row
@@ -832,9 +832,9 @@ async function createManyInternal(
       );
     }
   }
-  const onConflict = args.skipDuplicates ? " ON CONFLICT DO NOTHING" : "";
+  const insert = args.skipDuplicates ? "INSERT IGNORE INTO" : "INSERT INTO";
   const result = await execute(
-    `INSERT INTO "${model.table}" (${cols.join(", ")}) VALUES ${valueGroups.join(", ")}${onConflict}`,
+    `${insert} "${model.table}" (${cols.join(", ")}) VALUES ${valueGroups.join(", ")}`,
     params,
     getConn(),
   );
@@ -1036,7 +1036,7 @@ export type DbClient = {
   ) => Promise<T>;
   /** Runs a parameterized raw SQL statement (INSERT/UPDATE/DELETE). */
   $executeRawUnsafe: (sql: string, ...params: unknown[]) => Promise<number>;
-  /** Releases the shared Neon Postgres pool. */
+  /** Releases the shared MySQL pool. */
   $disconnect: () => Promise<void>;
 };
 
@@ -1084,20 +1084,12 @@ function createDbClient(): DbClient {
       return result.affectedRows;
     });
 
-  client.$disconnect = async () => {
-    const globalForPool = globalThis as unknown as {
-      neonPool?: { end: () => Promise<void> };
-    };
-    if (globalForPool.neonPool) {
-      await globalForPool.neonPool.end();
-      globalForPool.neonPool = undefined;
-    }
-  };
+  client.$disconnect = closePool;
 
   return client;
 }
 
-const globalForDb = globalThis as unknown as { neonDb?: DbClient };
+const globalForDb = globalThis as unknown as { mysqlDb?: DbClient };
 
 /**
  * Rebinds any model delegates missing on a cached HMR client.
@@ -1118,13 +1110,13 @@ function ensureModelDelegates(client: DbClient): void {
  * Drop-in replacement for `@neondatabase/serverless` model delegates used by the CMS.
  */
 export const db: DbClient = (() => {
-  if (globalForDb.neonDb) {
-    ensureModelDelegates(globalForDb.neonDb);
-    return globalForDb.neonDb;
+  if (globalForDb.mysqlDb) {
+    ensureModelDelegates(globalForDb.mysqlDb);
+    return globalForDb.mysqlDb;
   }
   const client = createDbClient();
   if (process.env.NODE_ENV !== "production") {
-    globalForDb.neonDb = client;
+    globalForDb.mysqlDb = client;
   }
   return client;
 })();

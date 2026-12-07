@@ -111,14 +111,14 @@ export async function getLeadStats(): Promise<LeadStats> {
       }>
     >(
       `SELECT
-         COUNT(*) FILTER (WHERE "type" = 'enquiry' AND "deleted_at" IS NULL)::int AS total_enquiries,
-         COUNT(*) FILTER (WHERE "type" = 'contact' AND "deleted_at" IS NULL)::int AS total_contact,
-         COUNT(*) FILTER (WHERE "status" = 'new' AND "deleted_at" IS NULL)::int AS new_count,
-         COUNT(*) FILTER (WHERE "deleted_at" IS NOT NULL)::int AS deleted_count,
-         COUNT(*) FILTER (WHERE "type" = 'enquiry' AND "deleted_at" IS NULL AND "created_at" >= ?)::int AS enquiries_week,
-         COUNT(*) FILTER (WHERE "type" = 'contact' AND "deleted_at" IS NULL AND "created_at" >= ?)::int AS contact_week,
-         COUNT(*) FILTER (WHERE "type" = 'enquiry' AND "deleted_at" IS NULL AND "created_at" >= ?)::int AS enquiries_month,
-         COUNT(*) FILTER (WHERE "type" = 'contact' AND "deleted_at" IS NULL AND "created_at" >= ?)::int AS contact_month
+         COALESCE(SUM(CASE WHEN "type" = 'enquiry' AND "deleted_at" IS NULL THEN 1 ELSE 0 END), 0) AS total_enquiries,
+         COALESCE(SUM(CASE WHEN "type" = 'contact' AND "deleted_at" IS NULL THEN 1 ELSE 0 END), 0) AS total_contact,
+         COALESCE(SUM(CASE WHEN "status" = 'new' AND "deleted_at" IS NULL THEN 1 ELSE 0 END), 0) AS new_count,
+         COALESCE(SUM(CASE WHEN "deleted_at" IS NOT NULL THEN 1 ELSE 0 END), 0) AS deleted_count,
+         COALESCE(SUM(CASE WHEN "type" = 'enquiry' AND "deleted_at" IS NULL AND "created_at" >= ? THEN 1 ELSE 0 END), 0) AS enquiries_week,
+         COALESCE(SUM(CASE WHEN "type" = 'contact' AND "deleted_at" IS NULL AND "created_at" >= ? THEN 1 ELSE 0 END), 0) AS contact_week,
+         COALESCE(SUM(CASE WHEN "type" = 'enquiry' AND "deleted_at" IS NULL AND "created_at" >= ? THEN 1 ELSE 0 END), 0) AS enquiries_month,
+         COALESCE(SUM(CASE WHEN "type" = 'contact' AND "deleted_at" IS NULL AND "created_at" >= ? THEN 1 ELSE 0 END), 0) AS contact_month
        FROM "lead_submissions"`,
       weekAgo,
       weekAgo,
