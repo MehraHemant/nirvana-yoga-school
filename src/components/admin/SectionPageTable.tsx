@@ -39,8 +39,7 @@ export function SectionPageTable({
       <div className="admin-empty-state">
         <p className="admin-empty-state-title">No {sectionLabel} yet</p>
         <p className="admin-hint">
-          Nothing in the database for this section. Run a seed or create a page
-          first.
+          Nothing in the database for this section. Create a page first.
         </p>
       </div>
     );

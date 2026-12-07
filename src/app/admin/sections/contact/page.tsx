@@ -29,7 +29,7 @@ export default async function AdminContactSection() {
           <Link href="/admin/pages/contact" className="admin-link">
             Open editor
           </Link>{" "}
-          (creates on save) or run seed.
+          (creates on save).
         </p>
       )}
     </div>

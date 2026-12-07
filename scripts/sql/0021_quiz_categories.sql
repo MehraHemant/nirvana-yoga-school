@@ -1,5 +1,5 @@
 -- Quiz question categories. Applied on first use by ensureQuizQuestionsTable;
--- this file is the schema record. Seed the question bank with `npm run db:seed:quiz`.
+-- this file is the schema record.
 
 ALTER TABLE "quiz_questions"
   ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT 'yoga-basics';

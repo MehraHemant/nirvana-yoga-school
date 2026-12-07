@@ -1,6 +1,6 @@
 /**
  * System content types (page components) scoped to page kinds.
- * Used by seed + Sync system types.
+ * Used by Sync system types.
  *
  * Types are unified and reusable — one `Hero`, one `FAQ`, etc. shared across
  * every page kind. Pages store only their own field values (content_data),
@@ -41,7 +41,7 @@ export type DefaultContentTypeDef = {
   sortOrder: number;
   /**
    * `global` = site chrome (header/footer) — edited once, rendered from layout.
-   * Never seeded as a page section. Default `page`.
+   * Not used as a page section. Default `page`.
    */
   scope?: "global" | "page";
   /** Page kinds this component applies to (empty when scope is global) */

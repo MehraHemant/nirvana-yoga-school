@@ -1,5 +1,5 @@
 -- CMS-managed quiz: question bank and richer attempt records.
--- Created automatically on first use; seed starter content with `npm run db:seed:quiz`.
+-- Created automatically on first use. Add questions in Admin → Quiz.
 -- Quiz settings live in global_settings under the key 'quiz'.
 
 CREATE TABLE IF NOT EXISTS "quiz_questions" (

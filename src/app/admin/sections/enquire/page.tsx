@@ -29,7 +29,7 @@ export default async function AdminEnquireSection() {
           <Link href="/admin/pages/enquire-now" className="admin-link">
             Open editor
           </Link>{" "}
-          (creates on save) or run seed.
+          (creates on save).
         </p>
       )}
     </div>
