@@ -3,7 +3,7 @@ import type {
   GallerySectionMeta,
 } from "@/content/types/page-modules";
 import type { SitePageGalleryImage } from "@/content/types/site-page";
-import { MEDIA_TAG_PRESETS } from "@/lib/cdn/media-tags";
+import { mergeMediaTagOptions } from "@/lib/cdn/media-tags";
 
 /** Human labels for known venue gallery category ids. */
 export const GALLERY_CATEGORY_LABELS: Record<string, string> = {
@@ -70,9 +70,12 @@ export function galleryCategoryFromTag(tag: string | undefined): string {
 
 /**
  * Tags useful when filtering the media library for venue galleries.
+ * Presets first; pass stored/custom tags to include usage labels.
+ *
+ * @param stored - Distinct tags already saved on media
  */
-export function galleryMediaTagOptions(): string[] {
-  return [...MEDIA_TAG_PRESETS];
+export function galleryMediaTagOptions(stored: string[] = []): string[] {
+  return mergeMediaTagOptions(stored);
 }
 
 /**

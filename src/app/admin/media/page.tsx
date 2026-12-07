@@ -13,7 +13,7 @@ import {
 } from "@/lib/api/admin-client";
 import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import { MAX_UPLOAD_LABEL } from "@/lib/cdn/constants";
-import { MEDIA_TAG_PRESETS } from "@/lib/cdn/media-tags";
+import { mergeMediaTagOptions } from "@/lib/cdn/media-tags";
 import type { AdminMediaAsset } from "@/lib/types/admin-api";
 import { ApiClientError } from "@/lib/types/api";
 
@@ -62,6 +62,7 @@ export default function AdminMediaPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [storedTags, setStoredTags] = useState<string[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -85,6 +86,7 @@ export default function AdminMediaPage() {
       });
       setAssets(body.assets);
       setTotal(body.total);
+      setStoredTags(body.availableTags ?? []);
       setTotalPages(body.totalPages);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load media");
@@ -95,6 +97,11 @@ export default function AdminMediaPage() {
       setLoading(false);
     }
   }, [tagFilter, page, libraryKind]);
+
+  const tagOptions = useMemo(
+    () => mergeMediaTagOptions(storedTags),
+    [storedTags],
+  );
 
   useEffect(() => {
     loadAssets();
@@ -582,7 +589,7 @@ export default function AdminMediaPage() {
             >
               All
             </button>
-            {MEDIA_TAG_PRESETS.map((tag) => (
+            {tagOptions.map((tag) => (
               <button
                 key={tag}
                 type="button"
@@ -804,6 +811,7 @@ export default function AdminMediaPage() {
         open={Boolean(editingAsset)}
         saving={saving}
         saveMessage={saveMessage}
+        tagOptions={tagOptions}
         onClose={() => setEditingAsset(null)}
         onSave={saveEdit}
         onDelete={deleteAsset}

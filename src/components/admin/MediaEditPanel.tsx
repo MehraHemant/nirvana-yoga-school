@@ -12,6 +12,8 @@ type MediaEditPanelProps = {
   open: boolean;
   saving: boolean;
   saveMessage: string;
+  /** Preset + stored tags from the library list (avoids a second fetch). */
+  tagOptions?: string[];
   onClose: () => void;
   onSave: (patch: {
     caption: string;
@@ -32,6 +34,7 @@ export function MediaEditPanel({
   open,
   saving,
   saveMessage,
+  tagOptions,
   onClose,
   onSave,
   onDelete,
@@ -133,6 +136,7 @@ export function MediaEditPanel({
             description={description}
             alt={alt}
             tags={tags}
+            tagOptions={tagOptions}
             onCaptionChange={setCaption}
             onDescriptionChange={setDescription}
             onAltChange={setAlt}

@@ -16,13 +16,18 @@ export function invalidateStoredMediaTags(): void {
  */
 async function queryStoredMediaTags(): Promise<string[]> {
   try {
+    // `tags` is LONGTEXT JSON; CAST so JSON_TYPE/JSON_TABLE work on Hostinger MySQL.
     const rows = await db.$queryRawUnsafe<Array<{ tag: string | null }>>(
       `SELECT DISTINCT TRIM(tag) AS tag
        FROM (
          SELECT jt.tag AS tag
          FROM "media_assets" ma,
            JSON_TABLE(
-             IF(JSON_VALID(ma."tags") AND JSON_TYPE(ma."tags") = 'ARRAY', ma."tags", '[]'),
+             IF(
+               JSON_VALID(ma."tags") AND JSON_TYPE(CAST(ma."tags" AS JSON)) = 'ARRAY',
+               CAST(ma."tags" AS JSON),
+               CAST('[]' AS JSON)
+             ),
              '$[*]' COLUMNS (tag VARCHAR(191) PATH '$')
            ) jt
          WHERE ma."tags" IS NOT NULL

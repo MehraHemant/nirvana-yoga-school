@@ -61,7 +61,7 @@ host if they are still present — the app does not use them.
 | `MEDIA_PUBLIC_URL` | yes | Public origin for media URLs (media subdomain) |
 | `HOSTINGER_FTP_HOST` | yes (uploads) | FTPS host for the media account |
 | `HOSTINGER_FTP_USER` | yes (uploads) | FTPS username |
-| `HOSTINGER_FTP_PASSWORD` | yes (uploads) | FTPS password (prefer letters/digits; `$` expands in `.env`) |
+| `HOSTINGER_FTP_PASSWORD` | yes (uploads) | FTPS password. In local `.env`, escape `$` as `\$` (Next.js expands `$…`). In the Hostinger panel, paste the password unchanged. |
 | `HOSTINGER_FTP_TLS_NAME` | no | TLS SNI / cert name (default `server.hstgr.io`) |
 
 `MEDIA_UPLOAD_DIR` is not used. Do not point day-to-day media at the Node app

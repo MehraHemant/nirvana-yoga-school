@@ -12,7 +12,7 @@
     "db:dedupe:faqs": "tsx --env-file=.env scripts/dedupe-faqs.ts",
     "db:index:chat": "tsx --env-file=.env scripts/index-chat-qdrant.ts",
     "db:import:kirtan": "tsx --env-file=.env scripts/import-kirtan-course.ts",
-    "media:verify-ftp": "tsx --env-file=.env scripts/verify-media-ftp.mts"
+    "media:verify-ftp": "tsx scripts/verify-media-ftp.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -27,8 +27,6 @@
     "@tiptap/extension-underline": "^3.27.3",
     "@tiptap/react": "^3.27.3",
     "@tiptap/starter-kit": "^3.27.3",
-    "@vercel/analytics": "^2.0.1",
-    "@vercel/speed-insights": "^2.0.0",
     "basic-ftp": "^6.2.6",
     "bcryptjs": "^3.0.3",
     "framer-motion": "^12.40.0",

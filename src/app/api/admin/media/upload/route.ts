@@ -15,6 +15,7 @@ import {
 import {
   jsonBadRequest,
   jsonError,
+  jsonInternal,
   jsonOk,
   jsonUnauthorized,
   jsonUnavailable,
@@ -102,62 +103,78 @@ export async function POST(request: Request) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const uploaded = await uploadMedia(buffer, {
-    mime: file.type,
-    filename: file.name,
-    resourceType: resourceType ?? "image",
-  });
 
-  const asset = await db.mediaAsset.create({
-    data: {
-      url: uploaded.url,
-      cdnKey: uploaded.cdnKey,
-      mime: uploaded.mime,
-      sizeBytes: uploaded.sizeBytes,
-      width: uploaded.width ?? null,
-      height: uploaded.height ?? null,
-      alt,
-      caption: title ?? caption,
-      description,
-      tags,
-    },
-  });
-
-  let mediaImageId: string | null = null;
-  if ((resourceType ?? "image") === "image") {
-    try {
-      const lodgingImage = await upsertMediaImage({
-        url: asset.url,
-        tag: tags[0] ?? "",
-        title: title ?? caption ?? file.name,
-        alt: alt ?? title ?? caption ?? file.name,
-        sort: 0,
-      });
-      mediaImageId = lodgingImage.id;
-    } catch {
-      // Lodging dual-write is best-effort; CMS asset still succeeds.
-      mediaImageId = null;
-    }
+  let uploaded;
+  try {
+    uploaded = await uploadMedia(buffer, {
+      mime: file.type,
+      filename: file.name,
+      resourceType: resourceType ?? "image",
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Media upload failed";
+    console.error("[admin/media/upload]", message);
+    return jsonInternal(message);
   }
 
-  invalidateStoredMediaTags();
+  try {
+    const asset = await db.mediaAsset.create({
+      data: {
+        url: uploaded.url,
+        cdnKey: uploaded.cdnKey,
+        mime: uploaded.mime,
+        sizeBytes: uploaded.sizeBytes,
+        width: uploaded.width ?? null,
+        height: uploaded.height ?? null,
+        alt,
+        caption: title ?? caption,
+        description,
+        tags,
+      },
+    });
 
-  return jsonOk(
-    {
-      id: asset.id,
-      url: asset.url,
-      cdnKey: asset.cdnKey,
-      sizeBytes: asset.sizeBytes,
-      mime: asset.mime,
-      caption: asset.caption,
-      description: asset.description,
-      alt: asset.alt,
-      tags: parseMediaTagsFromDb(asset.tags),
-      width: toImagePixel(asset.width),
-      height: toImagePixel(asset.height),
-      durationSeconds: uploaded.durationSeconds ?? null,
-      mediaImageId,
-    },
-    { status: HTTP.CREATED },
-  );
+    let mediaImageId: string | null = null;
+    if ((resourceType ?? "image") === "image") {
+      try {
+        const lodgingImage = await upsertMediaImage({
+          url: asset.url,
+          tag: tags[0] ?? "",
+          title: title ?? caption ?? file.name,
+          alt: alt ?? title ?? caption ?? file.name,
+          sort: 0,
+        });
+        mediaImageId = lodgingImage.id;
+      } catch {
+        // Lodging dual-write is best-effort; CMS asset still succeeds.
+        mediaImageId = null;
+      }
+    }
+
+    invalidateStoredMediaTags();
+
+    return jsonOk(
+      {
+        id: asset.id,
+        url: asset.url,
+        cdnKey: asset.cdnKey,
+        sizeBytes: asset.sizeBytes,
+        mime: asset.mime,
+        caption: asset.caption,
+        description: asset.description,
+        alt: asset.alt,
+        tags: parseMediaTagsFromDb(asset.tags),
+        width: toImagePixel(asset.width),
+        height: toImagePixel(asset.height),
+        durationSeconds: uploaded.durationSeconds ?? null,
+        mediaImageId,
+      },
+      { status: HTTP.CREATED },
+    );
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to save media asset";
+    console.error("[admin/media/upload] db", message);
+    return jsonInternal(message);
+  }
 }
