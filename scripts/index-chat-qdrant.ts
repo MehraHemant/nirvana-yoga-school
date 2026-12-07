@@ -13,7 +13,7 @@ import {
  * Create the Qdrant collection (if needed), then sync live CMS/KB chunks.
  *
  * Requires:
- * - NEON_DB_POSTGRES_URL
+ * - MYSQL_URL
  * - GEMINI_API_KEY
  * - QDRANT_URL
  * - optional QDRANT_API_KEY, QDRANT_COLLECTION, QDRANT_VECTOR_SIZE
@@ -22,8 +22,8 @@ import {
  * Full re-embed: npm run db:index:chat -- --full
  */
 async function main(): Promise<void> {
-  if (!process.env.NEON_DB_POSTGRES_URL?.trim()) {
-    throw new Error("NEON_DB_POSTGRES_URL is required.");
+  if (!process.env.MYSQL_URL?.trim()) {
+    throw new Error("MYSQL_URL is required.");
   }
   if (!process.env.GEMINI_API_KEY?.trim()) {
     throw new Error("GEMINI_API_KEY is required for embeddings.");

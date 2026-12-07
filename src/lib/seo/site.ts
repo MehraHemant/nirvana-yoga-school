@@ -11,7 +11,7 @@ export const SITE_NAME = "Nirvana Yoga School";
 
 /** Square-ish brand logo for structured data (Organization.logo). */
 export const SITE_LOGO_URL =
-  "https://res.cloudinary.com/dyccxskji/image/upload/v1787811879/nirvana-cms/logo-1787811876594.png";
+  "https://media.nirvanayogaschoolrishikesh.com/uploads/cms/logo-d1e24ec72bd2.png";
 
 /** Physical school address used in Organization / LocalBusiness JSON-LD. */
 export const SITE_ADDRESS = {

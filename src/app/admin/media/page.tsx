@@ -2,22 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminIconButton } from "@/components/admin/AdminIconAction";
-import { ImageFrameBadge } from "@/components/admin/ImageFrameBadge";
 import { MediaEditPanel } from "@/components/admin/MediaEditPanel";
-import {
-  MediaUploadPanel,
-  type MediaUploadPanelHandle,
-} from "@/components/admin/MediaUploadPanel";
+import { MediaUploadPanel, type MediaUploadPanelHandle } from "@/components/admin/MediaUploadPanel";
 import { Copy, ExternalLink, Layers, Pencil, Trash } from "@/icons";
 import {
   deleteAdminMedia,
   fetchAdminMedia,
-  fetchAdminMediaUsage,
+  fetchAdminMediaAsset,
   updateAdminMedia,
 } from "@/lib/api/admin-client";
-import { cloudinaryThumbUrl } from "@/lib/cdn/cloudinary-thumb-url";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import { MAX_UPLOAD_LABEL } from "@/lib/cdn/constants";
-import { mergeMediaTagOptions } from "@/lib/cdn/media-tags";
+import { MEDIA_TAG_PRESETS } from "@/lib/cdn/media-tags";
 import type { AdminMediaAsset } from "@/lib/types/admin-api";
 import { ApiClientError } from "@/lib/types/api";
 
@@ -66,31 +62,18 @@ export default function AdminMediaPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-  const [libraryTotal, setLibraryTotal] = useState(0);
-  const [usageSummary, setUsageSummary] = useState<{
-    inUse: number;
-    unused: number;
-  } | null>(null);
-  const [storedTags, setStoredTags] = useState<string[]>([]);
   const [totalPages, setTotalPages] = useState(1);
-  const loadRequest = useRef(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
-  const [editingAsset, setEditingAsset] = useState<AdminMediaAsset | null>(
-    null,
-  );
+  const [editingAsset, setEditingAsset] = useState<AdminMediaAsset | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const loadAssets = useCallback(async () => {
-    const requestId = ++loadRequest.current;
     setLoading(true);
     setError("");
-    const usageParam = usageFilter === "all" ? undefined : usageFilter;
 
     try {
       const body = await fetchAdminMedia({
@@ -98,60 +81,20 @@ export default function AdminMediaPage() {
         page,
         limit: PAGE_SIZE,
         kind: libraryKind,
-        usage: usageParam,
-        includeUsage: usageParam != null,
+        includeUsage: true,
       });
-      if (requestId !== loadRequest.current) return;
       setAssets(body.assets);
       setTotal(body.total);
-      setLibraryTotal(body.libraryTotal ?? body.total);
-      setUsageSummary(body.usageSummary ?? null);
-      setStoredTags(body.availableTags ?? []);
       setTotalPages(body.totalPages);
-      setLoading(false);
-
-      if (usageParam == null) {
-        try {
-          const usageBody = await fetchAdminMediaUsage({
-            tag: tagFilter || undefined,
-            kind: libraryKind,
-            ids: body.assets.map((asset) => asset.id),
-          });
-          if (requestId !== loadRequest.current) return;
-          setUsageSummary(usageBody.usageSummary);
-          setAssets((prev) =>
-            prev.map((item) => {
-              const usage = usageBody.usage[item.id];
-              return usage ? { ...item, usage } : item;
-            }),
-          );
-          setEditingAsset((current) => {
-            if (!current) return current;
-            const usage = usageBody.usage[current.id];
-            return usage ? { ...current, usage } : current;
-          });
-        } catch (err) {
-          if (requestId !== loadRequest.current) return;
-          setError(err instanceof Error ? err.message : "Failed to load usage");
-        }
-      }
     } catch (err) {
-      if (requestId !== loadRequest.current) return;
       setError(err instanceof Error ? err.message : "Failed to load media");
       setAssets([]);
       setTotal(0);
-      setLibraryTotal(0);
-      setUsageSummary(null);
       setTotalPages(1);
     } finally {
-      if (requestId === loadRequest.current) setLoading(false);
+      setLoading(false);
     }
-  }, [tagFilter, page, libraryKind, usageFilter]);
-
-  const tagOptions = useMemo(
-    () => mergeMediaTagOptions(storedTags),
-    [storedTags],
-  );
+  }, [tagFilter, page, libraryKind]);
 
   useEffect(() => {
     loadAssets();
@@ -160,6 +103,8 @@ export default function AdminMediaPage() {
   const filteredAssets = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
     return assets.filter((asset) => {
+      if (usageFilter === "inUse" && !asset.usage?.inUse) return false;
+      if (usageFilter === "unused" && asset.usage?.inUse) return false;
       if (!normalizedQuery) return true;
       const haystack = [
         asset.caption,
@@ -173,48 +118,38 @@ export default function AdminMediaPage() {
         .toLocaleLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [assets, searchQuery]);
+  }, [assets, searchQuery, usageFilter]);
 
-  const unusedOnPage = useMemo(
-    () => filteredAssets.filter((asset) => asset.usage && !asset.usage.inUse),
-    [filteredAssets],
-  );
-  const selectedCount = selectedIds.length;
-  const allUnusedSelected =
-    unusedOnPage.length > 0 &&
-    unusedOnPage.every((asset) => selectedIds.includes(asset.id));
+  const pageInUseCount = assets.filter((asset) => asset.usage?.inUse).length;
+  const pageUnusedCount = assets.length - pageInUseCount;
 
   /**
-   * Filters the whole library by usage and returns to the first page.
-   *
-   * @param next - Usage filter to apply
-   */
-  function applyUsageFilter(next: UsageFilter) {
-    setUsageFilter(next);
-    setPage(1);
-    setEditingAsset(null);
-    setSelectedIds([]);
-  }
-
-  /**
-   * Applies a tag chip filter and returns to the first page.
-   * Photos already checked stay selected.
+   * Applies a tag chip filter and resets to the first page.
    *
    * @param nextTag - Tag to filter by, or empty for all
    */
   function applyTagFilter(nextTag: string) {
     setTagFilter(nextTag);
     setPage(1);
+    setEditingAsset(null);
   }
 
   /**
-   * Opens the editor with the asset already on screen.
+   * Opens the side panel editor and loads fresh usage for the asset.
    *
    * @param asset - Media asset to edit
    */
   function openEditor(asset: AdminMediaAsset) {
     setEditingAsset(asset);
     setSaveMessage("");
+    void fetchAdminMediaAsset(asset.id)
+      .then((body) => {
+        setEditingAsset(body.asset);
+        setAssets((prev) =>
+          prev.map((item) => (item.id === body.asset.id ? body.asset : item)),
+        );
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -228,7 +163,6 @@ export default function AdminMediaPage() {
     setEditingAsset(null);
     setUsageFilter("all");
     setSearchQuery("");
-    setSelectedIds([]);
   }
 
   /**
@@ -247,35 +181,11 @@ export default function AdminMediaPage() {
     setSaveMessage("");
 
     try {
-      const saved = (await updateAdminMedia(editingAsset.id, patch)).asset;
-      const details = {
-        caption: saved.caption,
-        description: saved.description,
-        alt: saved.alt,
-        tags: saved.tags,
-      };
-      setEditingAsset((current) =>
-        current && current.id === saved.id
-          ? { ...current, ...details }
-          : current,
-      );
-      setAssets((prev) =>
-        prev.map((item) =>
-          item.id === saved.id ? { ...item, ...details } : item,
-        ),
-      );
-      setStoredTags((prev) => {
-        const seen = new Set(prev.map((tag) => tag.toLowerCase()));
-        const next = [...prev];
-        for (const tag of saved.tags ?? []) {
-          if (seen.has(tag.toLowerCase())) continue;
-          seen.add(tag.toLowerCase());
-          next.push(tag);
-        }
-        return next;
-      });
+      const body = await updateAdminMedia(editingAsset.id, patch);
+      setEditingAsset(body.asset);
       setSaveMessage("Changes saved");
       setMessage("Image details saved");
+      await loadAssets();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -289,14 +199,12 @@ export default function AdminMediaPage() {
    * @param asset - Media asset to delete
    */
   async function deleteAsset(asset: AdminMediaAsset) {
-    if (!window.confirm(`Delete this ${libraryKind} from the library and CDN?`))
-      return;
+    if (!window.confirm(`Delete this ${libraryKind} from the library and CDN?`)) return;
 
     try {
       await deleteAdminMedia(asset.id);
       setMessage(libraryKind === "video" ? "Video deleted" : "Image deleted");
       setEditingAsset(null);
-      setSelectedIds((prev) => prev.filter((id) => id !== asset.id));
       await loadAssets();
     } catch (err) {
       if (err instanceof ApiClientError && err.references?.length) {
@@ -304,114 +212,6 @@ export default function AdminMediaPage() {
       } else {
         setError(err instanceof Error ? err.message : "Delete failed");
       }
-    }
-  }
-
-  /**
-   * Toggles one unused asset in the bulk-delete selection.
-   *
-   * @param id - Media asset id
-   */
-  function toggleSelected(id: string) {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  }
-
-  /**
-   * Adds every unused asset on the current filtered page.
-   * Photos already selected under another tag stay selected.
-   */
-  function selectUnusedOnPage() {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      for (const asset of unusedOnPage) next.add(asset.id);
-      return [...next];
-    });
-  }
-
-  /**
-   * Clears the bulk-delete selection.
-   */
-  function clearSelection() {
-    setSelectedIds([]);
-  }
-
-  /**
-   * Deletes every selected unused asset via the existing single-delete API.
-   */
-  async function deleteSelected() {
-    const onPage = new Map(assets.map((asset) => [asset.id, asset]));
-    const toDelete = selectedIds.flatMap((id) => {
-      const asset = onPage.get(id);
-      if (asset && !(asset.usage && !asset.usage.inUse)) return [];
-      return [{ id, label: asset?.caption || id }];
-    });
-    if (toDelete.length === 0) return;
-
-    const noun = toDelete.length === 1 ? assetNoun : assetNounPlural;
-    if (
-      !window.confirm(
-        `Delete ${toDelete.length} ${noun} from the library and CDN?`,
-      )
-    ) {
-      return;
-    }
-
-    setBulkDeleting(true);
-    setError("");
-    setMessage("");
-
-    try {
-      const results = await Promise.allSettled(
-        toDelete.map((asset) => deleteAdminMedia(asset.id)),
-      );
-
-      const failed: string[] = [];
-      let succeeded = 0;
-      results.forEach((result, index) => {
-        if (result.status === "fulfilled") {
-          succeeded += 1;
-          return;
-        }
-        const asset = toDelete[index];
-        const label = asset?.label || "Asset";
-        const err = result.reason;
-        if (err instanceof ApiClientError && err.references?.length) {
-          failed.push(
-            `${label}: ${err.message} (${err.references.join(", ")})`,
-          );
-        } else {
-          failed.push(
-            `${label}: ${err instanceof Error ? err.message : "Delete failed"}`,
-          );
-        }
-      });
-
-      const deletedIds = new Set(
-        toDelete
-          .filter((_, index) => results[index]?.status === "fulfilled")
-          .map((asset) => asset.id),
-      );
-      if (editingAsset && deletedIds.has(editingAsset.id)) {
-        setEditingAsset(null);
-      }
-      setSelectedIds([]);
-      await loadAssets();
-
-      if (failed.length > 0 && succeeded > 0) {
-        setError(
-          `${succeeded} deleted. ${failed.length} could not be deleted: ${failed.join("; ")}`,
-        );
-      } else if (failed.length > 0) {
-        setError(`${failed.length} could not be deleted: ${failed.join("; ")}`);
-      } else {
-        setMessage(
-          `${succeeded} ${succeeded === 1 ? assetNoun : assetNounPlural} deleted`,
-        );
-      }
-    } finally {
-      setBulkDeleting(false);
     }
   }
 
@@ -468,11 +268,10 @@ export default function AdminMediaPage() {
         >
           <ExternalLink size={15} />
         </a>
-        {asset.usage && !asset.usage.inUse ? (
+        {!asset.usage?.inUse ? (
           <AdminIconButton
             label={`Delete ${assetNoun}`}
             variant="danger"
-            disabled={bulkDeleting}
             onClick={() => deleteAsset(asset)}
             icon={<Trash size={15} />}
           />
@@ -487,34 +286,18 @@ export default function AdminMediaPage() {
    * @param asset - Media asset
    */
   function renderGridCard(asset: AdminMediaAsset) {
-    const previewUrl = asset.thumbUrl || cloudinaryThumbUrl(asset.url, 360);
+    const previewUrl = asset.thumbUrl || mediaThumbUrl(asset.url, 360);
     const title = asset.caption || `Untitled ${assetNoun}`;
     const altText = asset.alt || asset.caption || "Media asset";
-    const usageKnown = asset.usage != null;
     const inUse = asset.usage?.inUse ?? false;
-    const canDelete = usageKnown && !inUse;
-    const selected = selectedIds.includes(asset.id);
 
     return (
       <article
         key={asset.id}
         className={`admin-media-library__card${
-          editingAsset?.id === asset.id
-            ? " admin-media-library__card--active"
-            : ""
-        }${selected ? " admin-media-library__card--selected" : ""}`}
+          editingAsset?.id === asset.id ? " admin-media-library__card--active" : ""
+        }`}
       >
-        {canDelete ? (
-          <label className="admin-media-library__select">
-            <input
-              type="checkbox"
-              checked={selected}
-              disabled={bulkDeleting}
-              onChange={() => toggleSelected(asset.id)}
-              aria-label={`Select ${title}`}
-            />
-          </label>
-        ) : null}
         <button
           type="button"
           className="admin-media-library__card-thumb-btn"
@@ -543,14 +326,10 @@ export default function AdminMediaPage() {
             )}
             <span
               className={`admin-status-chip admin-media-library__card-badge${
-                !usageKnown
-                  ? ""
-                  : inUse
-                    ? " admin-status-chip--warn"
-                    : " admin-status-chip--ok"
+                inUse ? " admin-status-chip--warn" : " admin-status-chip--ok"
               }`}
             >
-              {!usageKnown ? "Checking" : inUse ? "In use" : "Unused"}
+              {inUse ? "In use" : "Unused"}
             </span>
           </div>
         </button>
@@ -581,17 +360,12 @@ export default function AdminMediaPage() {
               ) : null}
             </div>
           ) : null}
-          {isVideoLibrary ? null : (
-            <ImageFrameBadge width={asset.width} height={asset.height} />
-          )}
           <p className="admin-media-library__card-meta">
             {formatCreatedDate(asset.createdAt)} · {formatSize(asset.sizeBytes)}
           </p>
         </div>
 
-        <div className="admin-media-library__card-actions">
-          {renderAssetActions(asset)}
-        </div>
+        <div className="admin-media-library__card-actions">{renderAssetActions(asset)}</div>
       </article>
     );
   }
@@ -602,33 +376,17 @@ export default function AdminMediaPage() {
    * @param asset - Media asset
    */
   function renderListRow(asset: AdminMediaAsset) {
-    const previewUrl = asset.thumbUrl || cloudinaryThumbUrl(asset.url, 120);
+    const previewUrl = asset.thumbUrl || mediaThumbUrl(asset.url, 120);
     const title = asset.caption || `Untitled ${assetNoun}`;
-    const usageKnown = asset.usage != null;
     const inUse = asset.usage?.inUse ?? false;
-    const canDelete = usageKnown && !inUse;
-    const selected = selectedIds.includes(asset.id);
 
     return (
       <article
         key={asset.id}
         className={`admin-media-library__row${
-          editingAsset?.id === asset.id
-            ? " admin-media-library__row--active"
-            : ""
-        }${selected ? " admin-media-library__row--selected" : ""}`}
+          editingAsset?.id === asset.id ? " admin-media-library__row--active" : ""
+        }`}
       >
-        <div className="admin-media-library__row-select">
-          {canDelete ? (
-            <input
-              type="checkbox"
-              checked={selected}
-              disabled={bulkDeleting}
-              onChange={() => toggleSelected(asset.id)}
-              aria-label={`Select ${title}`}
-            />
-          ) : null}
-        </div>
         <button
           type="button"
           className="admin-media-library__row-thumb-btn"
@@ -665,9 +423,6 @@ export default function AdminMediaPage() {
               ))}
             </div>
           ) : null}
-          {isVideoLibrary ? null : (
-            <ImageFrameBadge width={asset.width} height={asset.height} />
-          )}
           <span className="admin-media-library__row-meta">
             {formatCreatedDate(asset.createdAt)} · {formatSize(asset.sizeBytes)}
           </span>
@@ -675,19 +430,13 @@ export default function AdminMediaPage() {
 
         <span
           className={`admin-status-chip${
-            !usageKnown
-              ? ""
-              : inUse
-                ? " admin-status-chip--warn"
-                : " admin-status-chip--ok"
+            inUse ? " admin-status-chip--warn" : " admin-status-chip--ok"
           }`}
         >
-          {!usageKnown ? "Checking" : inUse ? "In use" : "Unused"}
+          {inUse ? "In use" : "Unused"}
         </span>
 
-        <div className="admin-media-library__row-actions">
-          {renderAssetActions(asset)}
-        </div>
+        <div className="admin-media-library__row-actions">{renderAssetActions(asset)}</div>
       </article>
     );
   }
@@ -698,17 +447,13 @@ export default function AdminMediaPage() {
         <h1 className="admin-title">Media library</h1>
         <p className="admin-subtitle">
           Upload {assetNounPlural} for pages, courses, and room galleries (JPEG,
-          PNG, WebP · max {MAX_UPLOAD_LABEL} each). Deletion is only allowed
-          when an asset is not referenced anywhere — in-use {assetNounPlural}{" "}
-          show where they appear so you can remove them first.
+          PNG, WebP · max {MAX_UPLOAD_LABEL} each). Deletion is only allowed when
+          an asset is not referenced anywhere — in-use {assetNounPlural} show where
+          they appear so you can remove them first.
         </p>
       </header>
 
-      <div
-        className="admin-media-library__tabs"
-        role="tablist"
-        aria-label="Media type"
-      >
+      <div className="admin-media-library__tabs" role="tablist" aria-label="Media type">
         {(
           [
             ["image", "Images"],
@@ -765,7 +510,7 @@ export default function AdminMediaPage() {
         <div className="admin-media-library__stats admin-stat-grid admin-media-library__stats-grid">
           <div className="admin-stat-card admin-stat-card--primary">
             <p className="admin-stat-label">Total assets</p>
-            <p className="admin-stat-value">{libraryTotal || total}</p>
+            <p className="admin-stat-value">{total}</p>
             <p className="admin-stat-hint">
               {tagFilter ? `Tagged “${tagFilter}”` : "Entire library"}
             </p>
@@ -774,24 +519,18 @@ export default function AdminMediaPage() {
             <p className="admin-stat-label">This page</p>
             <p className="admin-stat-value">{filteredAssets.length}</p>
             <p className="admin-stat-hint">
-              {hasActiveFilters
-                ? "After filters"
-                : `Showing ${rangeStart}–${rangeEnd}`}
+              {hasActiveFilters ? "After filters" : `Showing ${rangeStart}–${rangeEnd}`}
             </p>
           </div>
           <div className="admin-stat-card admin-stat-card--secondary">
             <p className="admin-stat-label">In use</p>
-            <p className="admin-stat-value">
-              {usageSummary ? usageSummary.inUse : "—"}
-            </p>
-            <p className="admin-stat-hint">In this library</p>
+            <p className="admin-stat-value">{pageInUseCount}</p>
+            <p className="admin-stat-hint">On current page</p>
           </div>
           <div className="admin-stat-card">
             <p className="admin-stat-label">Unused</p>
-            <p className="admin-stat-value">
-              {usageSummary ? usageSummary.unused : "—"}
-            </p>
-            <p className="admin-stat-hint">Not referenced</p>
+            <p className="admin-stat-value">{pageUnusedCount}</p>
+            <p className="admin-stat-hint">Safe to delete</p>
           </div>
         </div>
       )}
@@ -805,50 +544,11 @@ export default function AdminMediaPage() {
           onChange={(event) => setSearchQuery(event.target.value)}
           placeholder="Search caption, alt, tags…"
         />
-        {unusedOnPage.length > 0 || selectedCount > 0 ? (
-          <div className="admin-actions admin-media-library__bulk">
-            <span className="admin-media-library__bulk-count">
-              {selectedCount} selected
-            </span>
-            <button
-              type="button"
-              className="admin-btn-sm admin-btn-sm--ghost"
-              disabled={
-                unusedOnPage.length === 0 || allUnusedSelected || bulkDeleting
-              }
-              onClick={selectUnusedOnPage}
-            >
-              Select unused
-            </button>
-            <button
-              type="button"
-              className="admin-btn-sm admin-btn-sm--ghost"
-              disabled={selectedCount === 0 || bulkDeleting}
-              onClick={clearSelection}
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              className="admin-btn-sm admin-btn-sm--danger"
-              disabled={selectedCount === 0 || bulkDeleting}
-              onClick={() => void deleteSelected()}
-            >
-              {bulkDeleting ? "Deleting…" : "Delete selected"}
-            </button>
-          </div>
-        ) : null}
-        <div
-          className="admin-media-library__view-toggle"
-          role="group"
-          aria-label="View mode"
-        >
+        <div className="admin-media-library__view-toggle" role="group" aria-label="View mode">
           <button
             type="button"
             className={`admin-media-library__view-btn${
-              viewMode === "grid"
-                ? " admin-media-library__view-btn--active"
-                : ""
+              viewMode === "grid" ? " admin-media-library__view-btn--active" : ""
             }`}
             onClick={() => setViewMode("grid")}
             aria-pressed={viewMode === "grid"}
@@ -860,9 +560,7 @@ export default function AdminMediaPage() {
           <button
             type="button"
             className={`admin-media-library__view-btn${
-              viewMode === "list"
-                ? " admin-media-library__view-btn--active"
-                : ""
+              viewMode === "list" ? " admin-media-library__view-btn--active" : ""
             }`}
             onClick={() => setViewMode("list")}
             aria-pressed={viewMode === "list"}
@@ -884,7 +582,7 @@ export default function AdminMediaPage() {
             >
               All
             </button>
-            {tagOptions.map((tag) => (
+            {MEDIA_TAG_PRESETS.map((tag) => (
               <button
                 key={tag}
                 type="button"
@@ -910,7 +608,7 @@ export default function AdminMediaPage() {
                 key={key}
                 type="button"
                 className={`admin-chip ${usageFilter === key ? "admin-chip--active" : ""}`}
-                onClick={() => applyUsageFilter(key)}
+                onClick={() => setUsageFilter(key)}
               >
                 {label}
               </button>
@@ -950,22 +648,16 @@ export default function AdminMediaPage() {
             <button
               type="button"
               className="admin-btn-sm admin-btn-sm--ghost"
-              disabled={page <= 1 || loading || bulkDeleting}
-              onClick={() => {
-                setSelectedIds([]);
-                setPage((prev) => Math.max(1, prev - 1));
-              }}
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
             >
               Previous
             </button>
             <button
               type="button"
               className="admin-btn-sm admin-btn-sm--ghost"
-              disabled={page >= totalPages || loading || bulkDeleting}
-              onClick={() => {
-                setSelectedIds([]);
-                setPage((prev) => Math.min(totalPages, prev + 1));
-              }}
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
             >
               Next
             </button>
@@ -1001,7 +693,6 @@ export default function AdminMediaPage() {
                 key={`skeleton-${index}`}
                 className="admin-media-library__row admin-media-library__row--skeleton"
               >
-                <div className="admin-media-library__row-select" />
                 <div className="admin-media-skeleton admin-media-library__skeleton-thumb" />
                 <div className="admin-media-library__skeleton-copy">
                   <div className="admin-media-skeleton admin-media-skeleton--line" />
@@ -1013,28 +704,7 @@ export default function AdminMediaPage() {
         </div>
       ) : null}
 
-      {!loading && !error && assets.length === 0 && usageFilter !== "all" ? (
-        <div className="admin-empty-state admin-media-library__empty">
-          <p className="admin-empty-state-title">
-            No {usageFilter === "unused" ? "unused" : "in-use"}{" "}
-            {assetNounPlural}
-          </p>
-          <p className="admin-hint">
-            {usageFilter === "unused"
-              ? `Every ${assetNoun} in this library is referenced.`
-              : `No ${assetNounPlural} are referenced yet.`}
-          </p>
-          <button
-            type="button"
-            className="admin-btn-sm admin-btn-sm--ghost"
-            onClick={() => applyUsageFilter("all")}
-          >
-            Show all
-          </button>
-        </div>
-      ) : null}
-
-      {!loading && !error && assets.length === 0 && usageFilter === "all" ? (
+      {!loading && !error && assets.length === 0 ? (
         <div className="admin-empty-state admin-media-library__empty">
           {tagFilter ? (
             <>
@@ -1054,9 +724,7 @@ export default function AdminMediaPage() {
             </>
           ) : (
             <>
-              <p className="admin-empty-state-title">
-                No {assetNounPlural} yet
-              </p>
+              <p className="admin-empty-state-title">No {assetNounPlural} yet</p>
               <p className="admin-hint">
                 {isVideoLibrary
                   ? "Upload videos from page editors or video fields — they will appear here."
@@ -1099,13 +767,9 @@ export default function AdminMediaPage() {
 
       {!loading && filteredAssets.length > 0 ? (
         viewMode === "grid" ? (
-          <div className="admin-media-library__grid">
-            {filteredAssets.map(renderGridCard)}
-          </div>
+          <div className="admin-media-library__grid">{filteredAssets.map(renderGridCard)}</div>
         ) : (
-          <div className="admin-media-library__list">
-            {filteredAssets.map(renderListRow)}
-          </div>
+          <div className="admin-media-library__list">{filteredAssets.map(renderListRow)}</div>
         )
       ) : null}
 
@@ -1115,11 +779,8 @@ export default function AdminMediaPage() {
             <button
               type="button"
               className="admin-btn-sm admin-btn-sm--ghost"
-              disabled={page <= 1 || loading || bulkDeleting}
-              onClick={() => {
-                setSelectedIds([]);
-                setPage((prev) => Math.max(1, prev - 1));
-              }}
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
             >
               Previous
             </button>
@@ -1129,11 +790,8 @@ export default function AdminMediaPage() {
             <button
               type="button"
               className="admin-btn-sm admin-btn-sm--ghost"
-              disabled={page >= totalPages || loading || bulkDeleting}
-              onClick={() => {
-                setSelectedIds([]);
-                setPage((prev) => Math.min(totalPages, prev + 1));
-              }}
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
             >
               Next
             </button>
@@ -1146,7 +804,6 @@ export default function AdminMediaPage() {
         open={Boolean(editingAsset)}
         saving={saving}
         saveMessage={saveMessage}
-        tagOptions={tagOptions}
         onClose={() => setEditingAsset(null)}
         onSave={saveEdit}
         onDelete={deleteAsset}

@@ -1,12 +1,12 @@
 "use client";
 
-import Image from "@/components/ui/CdnImage";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { HomeCourseRef } from "@/content/types/dedicated-pages";
 import { ExternalLink, Pencil } from "@/icons";
 import { publicViewHref } from "@/lib/cms/page-layout-registry";
-import { cloudinaryThumbUrl } from "@/lib/cdn/cloudinary-thumb-url";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import { parseApiJson } from "@/lib/types/api";
 import type { CourseOption } from "./CoursesPicker";
 import {
@@ -195,7 +195,7 @@ export function HomeCoursesPicker({ value, onChange }: HomeCoursesPickerProps) {
       isLive: boolean;
     },
   ) {
-    const thumbSrc = course.image ? cloudinaryThumbUrl(course.image, 120) : "";
+    const thumbSrc = course.image ? mediaThumbUrl(course.image, 120) : "";
     const viewHref = publicViewHref(course.type, course.slug);
 
     return (

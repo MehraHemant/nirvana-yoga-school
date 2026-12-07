@@ -431,13 +431,13 @@ export function createDefaultExamCertification(): ExamCertificationContent {
         title: "Hatha Ashtanga Vinyasa YTTC Certificate",
         subtitle: "Yoga Alliance USA Accredited Course Certificate",
         image:
-          "https://res.cloudinary.com/dyccxskji/image/upload/v1794564209/nirvana-cms/200h-hatha-ashtanga-yttc-certificate-1794564206969.webp",
+          "https://media.nirvanayogaschoolrishikesh.com/uploads/cms/200h-hatha-ashtanga-yttc-certificate-c1476414e7ea.webp",
       },
       {
         title: "Nirvana Yoga School Certificate",
         subtitle: "Official Institutional Graduation Certificate",
         image:
-          "https://res.cloudinary.com/dyccxskji/image/upload/v1794564211/nirvana-cms/200-nirvana-yttc-certificate-1794564210833.webp",
+          "https://media.nirvanayogaschoolrishikesh.com/uploads/cms/200-nirvana-yttc-certificate-46fda9b86c4a.webp",
       },
     ],
   };

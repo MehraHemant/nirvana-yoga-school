@@ -1,6 +1,6 @@
 # CMS Architecture — Nirvana Yoga School
 
-Architecture for Neon Postgres-backed content management, public read APIs, Cloudinary media, and an admin portal on the same Next.js 16 app (`:3000`).
+Architecture for Hostinger MySQL-backed content management, public read APIs, media hosting, and an admin portal on the same Next.js 16 app (`:3000`).
 
 ---
 
@@ -12,7 +12,7 @@ Architecture for Neon Postgres-backed content management, public read APIs, Clou
 | **Admin CRUD** | `/admin` UI + `/api/admin/*` REST on port 3000 |
 | **Image CDN** | Upload → validate 1MB → Cloudinary → secure URL in `media_assets` |
 | **Zero frontend churn** | DB rows map to existing TypeScript types (`SitePageDocument`, `ResidentialCourseDocument`, etc.); mappers unchanged |
-| **Serverless database** | Neon Postgres via `@neondatabase/serverless` |
+| **Database** | Hostinger MySQL via `mysql2` |
 
 **Target:** single page DB query &lt; 50ms (warm connection, indexed `slug`).
 
@@ -38,7 +38,7 @@ All page types (site, course, online, retreat, venue) can store a single **`Page
 | `src/components/admin/modules/` | Module editors |
 | `GET/PUT /api/admin/modules/[slug]` | Admin API |
 
-Run `npm run db:migrate` then `npm run db:seed` (or `npm run db:seed-modules`) to populate `page_modules`. Public site reads modules first; falls back to static builders when DB column missing or unreachable.
+Run `npm run db:migrate` to apply the MySQL schema. Public site reads modules from the DB first; falls back to static builders when DB column missing or unreachable.
 
 ---
 
@@ -235,7 +235,7 @@ erDiagram
 ### Design notes
 
 - **Site / retreat / venue pages** use normalized `pages` + child tables; assembled into `SitePageDocument` by `src/lib/cms/db-to-document.ts`.
-- **Residential & online courses** store the full document as JSON in `course_documents` (seeded from `src/data/coursesData.ts` and online course builders). Avoids 20+ tables for syllabus rows while keeping page metadata queryable.
+- **Residential & online courses** store the full document as JSON in `course_documents`. Avoids 20+ tables for syllabus rows while keeping page metadata queryable.
 - **Blog posts** are a separate `blog_posts` table (slug-indexed).
 - **Navigation** mirrors `src/content/data/navigation/entries.ts` in `navigation_groups` + `navigation_items`.
 - **`blocks`** on `page_sections` stores `SectionContentBlock[]` when CMS uses the block builder; legacy `body`/`items`/`subsections` remain supported.
@@ -247,7 +247,7 @@ erDiagram
 ```
 Server Component (page.tsx)
     → getSitePage(slug) / getResidentialCourse(slug)  [@/content/repositories]
-        → if NEON_DB_POSTGRES_URL:
+        → if MYSQL_URL:
               db.page.findUnique({ where: { slug }, include: { sections: { orderBy, include: ... } } })
               → mapPageToSitePageDocument(row)
               → return { data, source: "db" }
@@ -307,7 +307,7 @@ Admin UI
     → Navigation: group item ordering
 
 On save:
-    → Neon database transaction
+    → MySQL database transaction
     → content_revisions snapshot (optional audit)
     → invalidateAndRevalidatePage / revalidateSharedSettingsConsumers / revalidateFaqContext
 ```
@@ -319,7 +319,7 @@ On save:
 | `admin` | Full CRUD, user management, delete |
 | `editor` | Create/update pages, media upload; no user/delete |
 
-Dev seed user: `admin@nirvanayogaschoolindia.com` / `admin123` (change in production).
+Dev admin user: `admin@nirvanayogaschoolindia.com` / `admin123` (change in production).
 
 ---
 
@@ -352,7 +352,7 @@ Admin selects file (+ optional caption, description, tags)
 ### Environment variables
 
 ```env
-NEON_DB_POSTGRES_URL=postgresql://user:password@your-neon-host/neondb?sslmode=require
+MYSQL_URL=mysql://USER:PASSWORD@HOSTNAME:3306/DATABASE
 
 CLOUDINARY_CLOUD_NAME=your-cloud-name
 CLOUDINARY_API_KEY=...
@@ -424,22 +424,11 @@ tags?: string          # JSON array or comma-separated
 
 ---
 
-## 7. Migration & seed plan
+## 7. Migration plan
 
-1. Set `NEON_DB_POSTGRES_URL` in `.env` (never commit this file).
-2. `npm run db:migrate` — applies `scripts/sql/0001_init.sql` once.
-3. `npm run db:seed` — idempotent upsert:
-
-| Source file | Target |
-|-------------|--------|
-| `src/content/data/site-pages/site-pages.json` | `pages` + children (type from registry) |
-| `src/data/coursesData.ts` | `pages` (type=course) + `course_documents` |
-| Online course builders | `pages` (type=online) + `course_documents` |
-| `src/content/data/blog/blog-posts.json` | `blog_posts` |
-| `src/content/data/navigation/entries.ts` | `navigation_groups` + `navigation_items` |
-| — | `admin_users` (dev admin) |
-
-Seed uses **upsert by slug** so re-running is safe.
+1. Set `MYSQL_URL` in `.env` (never commit this file).
+2. `npm run db:migrate` — applies `scripts/sql-mysql/0001_init.sql` once.
+3. Create content in Admin (pages, media, navigation, quiz, etc.).
 
 ---
 
@@ -471,11 +460,9 @@ Seed uses **upsert by slug** so re-running is safe.
 ```
 docs/cms-architecture.md          ← this file
 scripts/
-  sql/0001_init.sql               Versioned Neon schema baseline
-  seed-cms.ts                     CMS seed command
-  seed-page-modules.ts            Page-module seed command
+  sql-mysql/0001_init.sql         Versioned MySQL schema baseline
 src/lib/
-  db.ts                           Neon database exports
+  db/                             MySQL database client + exports
   cms/
     db-to-document.ts             Row → SitePageDocument
     document-to-db.ts             SitePageDocument → database writes
@@ -513,9 +500,7 @@ src/proxy.ts                      Protect /admin + /api/admin
 ## 11. Commands
 
 ```bash
-npm run db:migrate     # applies the versioned Neon baseline
-npm run db:seed        # seeds CMS content
-npm run db:seed:missing # seeds only absent bundled CMS content
+npm run db:migrate     # applies the versioned MySQL baseline
 ```
 
-With `NEON_DB_POSTGRES_URL` set, repositories and public APIs read from Neon Postgres.
+With `MYSQL_URL` set, repositories and public APIs read from Hostinger MySQL.

@@ -7,7 +7,7 @@ import type {
   QuizQuestion,
 } from "@/content/types/quiz";
 import { normalizeQuizCategory } from "@/content/types/quiz-categories";
-import { db, isDbEnabled } from "@/lib/db";
+import { db, isDbEnabled, sqlBool } from "@/lib/db";
 import { createId } from "@/lib/db/ids";
 
 export {
@@ -25,23 +25,23 @@ export function ensureQuizQuestionsTable(): Promise<void> {
     questionsReady = (async () => {
       await db.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "quiz_questions" (
-          "id" TEXT PRIMARY KEY,
-          "category" TEXT NOT NULL DEFAULT 'yoga-basics',
-          "prompt" TEXT NOT NULL,
-          "prompt_image_url" TEXT NOT NULL DEFAULT '',
-          "option_type" TEXT NOT NULL DEFAULT 'text',
-          "options" JSONB NOT NULL DEFAULT '[]'::jsonb,
-          "correct_index" INTEGER NOT NULL,
-          "explanation" TEXT NOT NULL DEFAULT '',
-          "active" BOOLEAN NOT NULL DEFAULT TRUE,
-          "sort_order" INTEGER NOT NULL DEFAULT 0,
-          "created_at" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          "updated_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
+          "id" VARCHAR(191) NOT NULL PRIMARY KEY,
+          "category" LONGTEXT NOT NULL DEFAULT 'yoga-basics',
+          "prompt" LONGTEXT NOT NULL,
+          "prompt_image_url" LONGTEXT NOT NULL DEFAULT '',
+          "option_type" LONGTEXT NOT NULL DEFAULT 'text',
+          "options" LONGTEXT NOT NULL DEFAULT '[]',
+          "correct_index" INT NOT NULL,
+          "explanation" LONGTEXT NOT NULL DEFAULT '',
+          "active" TINYINT(1) NOT NULL DEFAULT 1,
+          "sort_order" INT NOT NULL DEFAULT 0,
+          "created_at" DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          "updated_at" DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
       `);
       await db.$executeRawUnsafe(`
         ALTER TABLE "quiz_questions"
-          ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT 'yoga-basics'
+          ADD COLUMN IF NOT EXISTS "category" LONGTEXT NOT NULL DEFAULT 'yoga-basics'
       `);
       await db.$executeRawUnsafe(`
         CREATE INDEX IF NOT EXISTS "quiz_questions_sort_idx"
@@ -92,7 +92,7 @@ function toQuestion(row: QuestionRow): QuizQuestion {
     options,
     correctIndex: Number(row.correct_index),
     explanation: row.explanation ?? "",
-    active: row.active !== false,
+    active: sqlBool(row.active),
   };
 }
 
@@ -158,7 +158,7 @@ export async function replaceQuizQuestions(
     const keep = withIds.map((question) => question.id);
     if (keep.length > 0) {
       await db.$executeRawUnsafe(
-        `DELETE FROM "quiz_questions" WHERE NOT ("id" = ANY(?::text[]))`,
+        `DELETE FROM "quiz_questions" WHERE "id" NOT IN (?)`,
         keep,
       );
     } else {
@@ -169,18 +169,18 @@ export async function replaceQuizQuestions(
         `INSERT INTO "quiz_questions"
            ("id", "category", "prompt", "prompt_image_url", "option_type", "options",
             "correct_index", "explanation", "active", "sort_order")
-         VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
-         ON CONFLICT ("id") DO UPDATE SET
-           "category" = EXCLUDED."category",
-           "prompt" = EXCLUDED."prompt",
-           "prompt_image_url" = EXCLUDED."prompt_image_url",
-           "option_type" = EXCLUDED."option_type",
-           "options" = EXCLUDED."options",
-           "correct_index" = EXCLUDED."correct_index",
-           "explanation" = EXCLUDED."explanation",
-           "active" = EXCLUDED."active",
-           "sort_order" = EXCLUDED."sort_order",
-           "updated_at" = NOW()`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           "category" = VALUES("category"),
+           "prompt" = VALUES("prompt"),
+           "prompt_image_url" = VALUES("prompt_image_url"),
+           "option_type" = VALUES("option_type"),
+           "options" = VALUES("options"),
+           "correct_index" = VALUES("correct_index"),
+           "explanation" = VALUES("explanation"),
+           "active" = VALUES("active"),
+           "sort_order" = VALUES("sort_order"),
+           "updated_at" = NOW(3)`,
         question.id,
         question.category,
         question.prompt,

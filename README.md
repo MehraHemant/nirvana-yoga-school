@@ -23,4 +23,10 @@ Open http://localhost:3000
 
 Pages load via `src/content/repositories/*` (file-only for now). Remote fetch for courses and dynamic pages can be wired in later.
 
+## Media storage
+
+CMS uploads (images, PDFs, videos) are stored on local disk on the same
+Hostinger Node app and served at `/uploads/...`. See
+[docs/hostinger-mysql-and-media.md](./docs/hostinger-mysql-and-media.md).
+
 See [AGENTS.md](./AGENTS.md) for architecture.

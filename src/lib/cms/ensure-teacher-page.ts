@@ -28,7 +28,7 @@ export async function ensureTeacherPage(): Promise<{
   const raw = await fetchSitePageFromDb(TEACHER_PAGE_SLUG);
   if (!raw) {
     throw new Error(
-      `Missing published "${TEACHER_PAGE_SLUG}" page in Postgres — seed CMS first.`,
+      `Missing published "${TEACHER_PAGE_SLUG}" page in MySQL — create it in Admin first.`,
     );
   }
 

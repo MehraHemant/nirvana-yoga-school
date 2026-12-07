@@ -1,3 +1,4 @@
+import { revalidatePageBySlug, revalidateProductHubLayouts } from "@/lib/cms/cache";
 import {
   getMediaImages,
   getMediaVideos,
@@ -10,7 +11,7 @@ import {
   upsertPageRoomOffer,
   upsertPageSectionFlag,
 } from "@/content/repositories/lodging";
-import { cloudinaryThumbUrl } from "@/lib/cdn/cloudinary-thumb-url";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import {
   jsonBadRequest,
   jsonError,
@@ -19,11 +20,6 @@ import {
   jsonUnauthorized,
 } from "@/lib/cms/api-response";
 import { getSessionFromRequest } from "@/lib/cms/auth";
-import {
-  revalidatePageBySlug,
-  revalidateProductHubLayouts,
-} from "@/lib/cms/cache";
-import { listStoredMediaTags } from "@/lib/cms/media-library-tags";
 
 /**
  * Lists lodging media, or page offers/dates/flags when `pageSlug` is set.
@@ -68,14 +64,12 @@ export async function GET(request: Request) {
       const videos = await getMediaVideos(tag || undefined);
       return jsonOk({ videos: videos.data ?? [] });
     }
-    const storedTagsPromise = listStoredMediaTags();
     const result = await getMediaImages(tag || undefined, { page, limit });
     const list = result.data;
-    const availableTags = await storedTagsPromise;
     return jsonOk({
       images: (list?.images ?? []).map((image) => ({
         ...image,
-        thumbUrl: cloudinaryThumbUrl(image.url, 240),
+        thumbUrl: mediaThumbUrl(image.url, 240),
       })),
       page: list?.page ?? page,
       pageSize: list?.pageSize ?? limit,
@@ -83,7 +77,6 @@ export async function GET(request: Request) {
       totalPages: list?.totalPages ?? 1,
       synced: list?.synced ?? 0,
       purged: list?.purged ?? 0,
-      availableTags,
     });
   } catch (error) {
     return jsonError(

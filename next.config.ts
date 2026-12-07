@@ -8,7 +8,7 @@ import {
   RETREAT_SLUGS,
   VENUE_SLUGS,
 } from "@/content/pages/slugs";
-import { cdnPublicHostname } from "./src/lib/cdn/cdn-env";
+import { mediaPublicHostname } from "./src/lib/cdn/cdn-env";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -31,7 +31,7 @@ const legacyRedirects = [
   ...VENUE_SLUGS.map((slug) => legacyRedirectForSlug(slug, "venue")),
 ];
 
-const cdnHost = cdnPublicHostname();
+const cdnHost = mediaPublicHostname();
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
@@ -85,7 +85,15 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "i.ytimg.com",
       },
-      ...(cdnHost ? [{ protocol: "https" as const, hostname: cdnHost }] : []),
+      {
+        // Existing CMS / seed URLs on the media subdomain.
+        protocol: "https",
+        hostname: "media.nirvanayogaschoolrishikesh.com",
+      },
+      // Current `MEDIA_PUBLIC_URL` host (main site or media origin).
+      ...(cdnHost && cdnHost !== "media.nirvanayogaschoolrishikesh.com"
+        ? [{ protocol: "https" as const, hostname: cdnHost }]
+        : []),
     ],
   },
   async redirects() {

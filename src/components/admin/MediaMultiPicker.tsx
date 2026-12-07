@@ -3,23 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
-  type MediaShapeFilter,
-  MediaShapeFilterChips,
-  matchesMediaShape,
-  mediaShapeQuery,
-} from "@/components/admin/MediaShapeFilterChips";
-import {
-  type MediaUsageFilter,
-  MediaUsageFilterChips,
-  mediaUsageQuery,
-} from "@/components/admin/MediaUsageFilterChips";
-import { galleryCategoryFromTag } from "@/content/mappers/gallery-module";
+  galleryCategoryFromTag,
+  galleryMediaTagOptions,
+} from "@/content/mappers/gallery-module";
 import {
   fetchAdminMedia,
   fetchLodgingMediaImages,
 } from "@/lib/api/admin-client";
-import { cloudinaryThumbUrl } from "@/lib/cdn/cloudinary-thumb-url";
-import { mergeMediaTagOptions } from "@/lib/cdn/media-tags";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 
 export type MediaMultiPickResult = {
   url: string;
@@ -42,15 +33,6 @@ type PickerAsset = {
   title?: string;
   tags: string[];
   mediaImageId?: string;
-  width: number | null;
-  height: number | null;
-};
-
-/** A photo kept selected while the tag, usage, or shape filter changes. */
-type SelectedPick = {
-  asset: PickerAsset;
-  /** Gallery category from the tag filter active when this photo was picked. */
-  category: string;
 };
 
 type MediaMultiPickerProps = {
@@ -68,11 +50,9 @@ type MediaMultiPickerProps = {
 };
 
 const PAGE_SIZE = 48;
-/** Thumbnail width for the picker tiles (up to ~300px CSS at 2x). */
-const THUMB_WIDTH = 640;
 
 /**
- * Modal multi-select media library picker with tag, usage, shape, and search filters.
+ * Modal multi-select media library picker with tag filtering and search.
  *
  * @param props - Open state, confirm/close handlers, optional initial tag
  */
@@ -92,25 +72,17 @@ export function MediaMultiPicker({
   const [totalPages, setTotalPages] = useState(1);
   const [tag, setTag] = useState(initialTag);
   const [search, setSearch] = useState("");
-  const [usage, setUsage] = useState<MediaUsageFilter>("all");
-  const [shape, setShape] = useState<MediaShapeFilter>("all");
-  const [selected, setSelected] = useState<SelectedPick[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [emptyTagHint, setEmptyTagHint] = useState("");
   const [didTagFallback, setDidTagFallback] = useState(false);
-  const [storedTags, setStoredTags] = useState<string[]>([]);
 
-  const tagOptions = useMemo(
-    () => mergeMediaTagOptions(storedTags, initialTag ? [initialTag] : []),
-    [storedTags, initialTag],
-  );
+  const tagOptions = useMemo(() => galleryMediaTagOptions(), []);
 
   useEffect(() => {
     if (!open) return;
     setTag(initialTag);
     setSearch("");
-    setUsage("all");
-    setShape("all");
-    setSelected([]);
+    setSelectedIds([]);
     setEmptyTagHint("");
     setDidTagFallback(false);
     setPage(1);
@@ -134,12 +106,11 @@ export function MediaMultiPicker({
             page,
             limit: PAGE_SIZE,
           }).then((body) => ({
-            availableTags: body.availableTags ?? [],
             images: (body.images ?? []).map(
               (image): PickerAsset => ({
                 id: image.id,
                 url: image.url,
-                thumbUrl: cloudinaryThumbUrl(image.url, THUMB_WIDTH),
+                thumbUrl: image.thumbUrl || mediaThumbUrl(image.url, 240),
                 label:
                   image.title ||
                   image.alt ||
@@ -149,8 +120,6 @@ export function MediaMultiPicker({
                 title: image.title,
                 tags: image.tag ? [image.tag] : [],
                 mediaImageId: image.id,
-                width: null,
-                height: null,
               }),
             ),
             totalPages: body.totalPages ?? 1,
@@ -160,44 +129,32 @@ export function MediaMultiPicker({
             page,
             limit: PAGE_SIZE,
             kind: "image",
-            usage: mediaUsageQuery(usage),
-            orientation: mediaShapeQuery(shape),
           }).then((body) => ({
-            availableTags: body.availableTags ?? [],
             images: body.assets.map(
-              (asset): PickerAsset => ({
-                id: asset.id,
-                url: asset.url,
-                thumbUrl: cloudinaryThumbUrl(asset.url, THUMB_WIDTH),
-                label:
-                  asset.caption ||
-                  asset.alt ||
-                  asset.url.split("/").pop() ||
-                  "Untitled",
-                alt: asset.alt ?? asset.caption ?? undefined,
-                title: asset.caption ?? undefined,
-                tags: asset.tags,
-                width: asset.width ?? null,
-                height: asset.height ?? null,
-              }),
-            ),
+                (asset): PickerAsset => ({
+                  id: asset.id,
+                  url: asset.url,
+                  thumbUrl:
+                    asset.thumbUrl || mediaThumbUrl(asset.url, 240),
+                  label:
+                    asset.caption ||
+                    asset.alt ||
+                    asset.url.split("/").pop() ||
+                    "Untitled",
+                  alt: asset.alt ?? asset.caption ?? undefined,
+                  title: asset.caption ?? undefined,
+                  tags: asset.tags,
+                }),
+              ),
             totalPages: body.totalPages,
           }));
 
     load
-      .then(({ images, totalPages: nextTotalPages, availableTags }) => {
+      .then(({ images, totalPages: nextTotalPages }) => {
         if (cancelled) return;
-        setStoredTags(availableTags);
         setTotalPages(nextTotalPages);
         setAssets((prev) => (page === 1 ? images : [...prev, ...images]));
-        if (
-          tag &&
-          usage === "all" &&
-          shape === "all" &&
-          images.length === 0 &&
-          page === 1 &&
-          !didTagFallback
-        ) {
+        if (tag && images.length === 0 && page === 1 && !didTagFallback) {
           setDidTagFallback(true);
           setEmptyTagHint(tag);
           setPage(1);
@@ -222,13 +179,12 @@ export function MediaMultiPicker({
     return () => {
       cancelled = true;
     };
-  }, [open, tag, didTagFallback, source, page, usage, shape]);
+  }, [open, tag, didTagFallback, source, page]);
 
   const visibleAssets = useMemo(() => {
     const query = search.trim().toLowerCase();
+    if (!query) return assets;
     return assets.filter((asset) => {
-      if (!matchesMediaShape(asset.width, asset.height, shape)) return false;
-      if (!query) return true;
       const haystack = [
         asset.label,
         asset.alt,
@@ -241,72 +197,51 @@ export function MediaMultiPicker({
         .toLowerCase();
       return haystack.includes(query);
     });
-  }, [assets, search, shape]);
-
-  const selectedIds = useMemo(
-    () => new Set(selected.map((item) => item.asset.id)),
-    [selected],
-  );
+  }, [assets, search]);
 
   if (!open) return null;
 
   /**
-   * Gallery category for the tag filter that is on screen.
-   */
-  function categoryForActiveTag(): string {
-    return galleryCategoryFromTag(tag || initialTag || undefined);
-  }
-
-  /**
    * Toggles one asset in the multi-select set.
-   * The asset stays selected after the tag filter changes.
    *
-   * @param asset - Media asset shown in the grid
+   * @param id - Media asset id
    */
-  function toggle(asset: PickerAsset) {
-    setSelected((prev) =>
-      prev.some((item) => item.asset.id === asset.id)
-        ? prev.filter((item) => item.asset.id !== asset.id)
-        : [...prev, { asset, category: categoryForActiveTag() }],
+  function toggle(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   }
 
-  /**
-   * Adds every photo currently on screen without dropping earlier picks.
-   */
   function selectVisible() {
-    setSelected((prev) => {
-      const seen = new Set(prev.map((item) => item.asset.id));
-      const category = categoryForActiveTag();
-      const next = [...prev];
-      for (const asset of visibleAssets) {
-        if (seen.has(asset.id)) continue;
-        next.push({ asset, category });
-      }
-      return next;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const asset of visibleAssets) next.add(asset.id);
+      return [...next];
     });
   }
 
-  /**
-   * Clears every selected photo, including ones from other tags.
-   */
   function clearSelection() {
-    setSelected([]);
+    setSelectedIds([]);
   }
 
-  /**
-   * Confirms every selected photo, including ones hidden by the current tag.
-   */
   function handleConfirm() {
-    const items = selected.map(({ asset, category }) => ({
-      url: asset.url,
-      mediaAssetId: asset.id,
-      mediaImageId:
-        asset.mediaImageId ?? (source === "lodging" ? asset.id : undefined),
-      alt: asset.alt,
-      title: asset.title,
-      category,
-    }));
+    const byId = new Map(assets.map((asset) => [asset.id, asset]));
+    const category = galleryCategoryFromTag(tag || initialTag || undefined);
+    const items = selectedIds.flatMap((id) => {
+      const asset = byId.get(id);
+      if (!asset) return [];
+      return [
+        {
+          url: asset.url,
+          mediaAssetId: asset.id,
+          mediaImageId:
+            asset.mediaImageId ?? (source === "lodging" ? asset.id : undefined),
+          alt: asset.alt,
+          title: asset.title,
+          category,
+        } satisfies MediaMultiPickResult,
+      ];
+    });
     onConfirm(items);
     onClose();
   }
@@ -322,7 +257,7 @@ export function MediaMultiPicker({
         aria-label="Close media library"
       />
       <div
-        className="admin-modal admin-modal--library admin-modal--picker"
+        className="admin-modal admin-modal--library"
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -366,7 +301,7 @@ export function MediaMultiPicker({
               type="button"
               className="admin-btn-sm admin-btn-sm--ghost"
               onClick={clearSelection}
-              disabled={selected.length === 0}
+              disabled={selectedIds.length === 0}
             >
               Clear
             </button>
@@ -404,28 +339,6 @@ export function MediaMultiPicker({
           ))}
         </div>
 
-        {source === "assets" ? (
-          <MediaUsageFilterChips
-            value={usage}
-            onChange={(next) => {
-              setEmptyTagHint("");
-              setPage(1);
-              setAssets([]);
-              setUsage(next);
-            }}
-          />
-        ) : null}
-
-        <MediaShapeFilterChips
-          value={shape}
-          onChange={(next) => {
-            setEmptyTagHint("");
-            setPage(1);
-            setAssets([]);
-            setShape(next);
-          }}
-        />
-
         {emptyTagHint ? (
           <p className="admin-tip-banner admin-tip-banner--inline">
             No library images tagged “{emptyTagHint}”. Showing all media — pick
@@ -447,13 +360,13 @@ export function MediaMultiPicker({
         {!loading && visibleAssets.length > 0 ? (
           <div className="admin-media-picker-grid">
             {visibleAssets.map((asset) => {
-              const selected = selectedIds.has(asset.id);
+              const selected = selectedIds.includes(asset.id);
               return (
                 <button
                   key={asset.id}
                   type="button"
                   className={`admin-media-pick ${selected ? "admin-media-pick--selected" : ""}`}
-                  onClick={() => toggle(asset)}
+                  onClick={() => toggle(asset.id)}
                   aria-pressed={selected}
                 >
                   {/* biome-ignore lint/performance/noImgElement: admin preview */}
@@ -498,24 +411,11 @@ export function MediaMultiPicker({
             <p>
               {error
                 ? "Could not load the library."
-                : shape !== "all" || usage !== "all"
-                  ? `No ${[
-                      shape !== "all" ? shape : "",
-                      usage === "unused"
-                        ? "unused"
-                        : usage === "inUse"
-                          ? "in-use"
-                          : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")} media${tag ? ` tagged “${tag}”` : ""}${
-                      search.trim() ? " matching your search" : ""
-                    }.`
-                  : tag
-                    ? `No media matches “${tag}”.`
-                    : search.trim()
-                      ? "No media matches your search."
-                      : "No media in the library yet."}
+                : tag
+                  ? `No media matches “${tag}”.`
+                  : search.trim()
+                    ? "No media matches your search."
+                    : "No media in the library yet."}
             </p>
             <div className="admin-empty-card-actions">
               {tag ? (
@@ -530,19 +430,6 @@ export function MediaMultiPicker({
                   }}
                 >
                   Show all media
-                </button>
-              ) : null}
-              {shape !== "all" ? (
-                <button
-                  type="button"
-                  className="admin-btn-sm admin-btn-sm--ghost"
-                  onClick={() => {
-                    setPage(1);
-                    setAssets([]);
-                    setShape("all");
-                  }}
-                >
-                  Show all shapes
                 </button>
               ) : null}
               {search.trim() ? (
@@ -566,15 +453,9 @@ export function MediaMultiPicker({
 
         <div className="admin-modal-footer">
           <p className="admin-hint" style={{ margin: 0 }}>
-            {selected.length} selected
+            {selectedIds.length} selected
             {visibleAssets.length > 0 ? ` · ${visibleAssets.length} shown` : ""}
             {tag ? ` · ${tag}` : ""}
-            {usage === "unused"
-              ? " · unused"
-              : usage === "inUse"
-                ? " · in use"
-                : ""}
-            {shape !== "all" ? ` · ${shape}` : ""}
           </p>
           <div className="admin-actions">
             <button type="button" className="admin-btn-ghost" onClick={onClose}>
@@ -584,9 +465,9 @@ export function MediaMultiPicker({
               type="button"
               className="admin-btn"
               onClick={handleConfirm}
-              disabled={selected.length === 0}
+              disabled={selectedIds.length === 0}
             >
-              Add {selected.length > 0 ? selected.length : ""} selected
+              Add {selectedIds.length > 0 ? selectedIds.length : ""} selected
             </button>
           </div>
         </div>

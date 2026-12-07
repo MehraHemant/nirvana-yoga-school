@@ -4,7 +4,7 @@ import type { RetrievedChunk } from "@/content/types/chat";
 import { embedText } from "@/lib/ai/embeddings";
 import { publicViewHref } from "@/lib/cms/page-layout-registry";
 /** Node DB entry (no `server-only`) so `tsx` CLI indexing works. */
-import { db } from "@/lib/db/node";
+import { db, parseJson } from "@/lib/db/node";
 import {
   extractContentDataBlocks,
   extractGlobalSettingBlocks,
@@ -212,7 +212,7 @@ export async function buildCmsIndexChunks(
       });
     }
 
-    for (const block of extractContentDataBlocks(row.content_data)) {
+    for (const block of extractContentDataBlocks(parseJson(row.content_data, null))) {
       const content = clip(block.content);
       if (content.length < 20) continue;
       const key = `page:${row.id}:${block.keySuffix}`;
@@ -228,7 +228,7 @@ export async function buildCmsIndexChunks(
       });
     }
 
-    for (const block of extractPageModulesBlocks(row.page_modules)) {
+    for (const block of extractPageModulesBlocks(parseJson(row.page_modules, null))) {
       const content = clip(block.content);
       if (content.length < 20) continue;
       const key = `page:${row.id}:${block.keySuffix}`;
@@ -246,7 +246,7 @@ export async function buildCmsIndexChunks(
       });
     }
 
-    for (const [index, faq] of extractFaqs(row.document).entries()) {
+    for (const [index, faq] of extractFaqs(parseJson(row.document, null)).entries()) {
       const faqContent = clip(`Q: ${faq.question}\nA: ${faq.answer}`);
       const faqKey = `faq:${row.id}:${index}`;
       chunks.push({
@@ -367,12 +367,12 @@ export async function buildCmsIndexChunks(
               p."type" AS page_type
        FROM "knowledge_base_chunks" kb
        LEFT JOIN "pages" p ON p."id" = kb."source_id"
-       WHERE COALESCE(kb."metadata"->>'indexedTo', '') <> 'qdrant'
+       WHERE COALESCE(JSON_VALUE(kb."metadata", '$.indexedTo'), '') <> 'qdrant'
          AND (p."id" IS NULL OR (p."published" = true AND p."type" <> 'blog'))
        LIMIT 500`,
     );
     for (const row of kbRows) {
-      if (isCmsMirrorKb(row.metadata)) continue;
+      if (isCmsMirrorKb(parseJson(row.metadata, null))) continue;
       const content = clip(String(row.content ?? ""));
       if (content.length < 20) continue;
       const sourcePath = toPublicUrl(row.source_path ?? undefined, origin);

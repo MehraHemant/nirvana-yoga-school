@@ -17,6 +17,7 @@ export {
   queryOne,
   queryRows,
   type SqlConn,
+  sqlBool,
   stringifyJson,
   withTransaction,
 } from "./db/index";

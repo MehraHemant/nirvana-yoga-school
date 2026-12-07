@@ -33,7 +33,7 @@ export default async function AdminHomeSection() {
           <Link href="/admin/pages/home" className="admin-link">
             Open /admin/pages/home
           </Link>{" "}
-          after seeding, or create a site page with slug <code>home</code>.
+          or create a site page with slug <code>home</code>.
         </p>
       )}
     </div>

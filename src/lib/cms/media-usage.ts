@@ -88,23 +88,23 @@ export function lodgingAssetToMediaImageMatchSql(
  * SQL fragment matching a JSON gallery image object to CMS `media_assets`.
  *
  * @param assetAlias - media_assets table alias
- * @param imageJsonAlias - jsonb_array_elements alias
+ * @param imageJsonAlias - JSON_TABLE alias with media_asset_id / url / media_image_id
  */
 function lodgingJsonImageToAssetMatchSql(
   assetAlias: string,
   imageJsonAlias: string,
 ): string {
   return `(
-    NULLIF(${imageJsonAlias}->>'mediaAssetId', '') = ${assetAlias}."id"
-    OR NULLIF(${imageJsonAlias}->>'url', '') = ${assetAlias}."url"
+    NULLIF(${imageJsonAlias}."media_asset_id", '') = ${assetAlias}."id"
+    OR NULLIF(${imageJsonAlias}."url", '') = ${assetAlias}."url"
     OR (
       COALESCE(${assetAlias}."cdn_key", '') <> ''
-      AND NULLIF(${imageJsonAlias}->>'url', '') LIKE '%/' || ${assetAlias}."cdn_key" || '%'
+      AND NULLIF(${imageJsonAlias}."url", '') LIKE '%/' || ${assetAlias}."cdn_key" || '%'
     )
     OR EXISTS (
       SELECT 1
       FROM "media_images" mi_json
-      WHERE mi_json."id" = NULLIF(${imageJsonAlias}->>'mediaImageId', '')
+      WHERE mi_json."id" = NULLIF(${imageJsonAlias}."media_image_id", '')
         AND ${lodgingAssetToMediaImageMatchSql(assetAlias, "mi_json")}
     )
   )`;
@@ -225,16 +225,20 @@ async function applyLodgingAccommodationUsage(
   const placeholders = assetIds.map(() => "?").join(", ");
   const assetToImageMatch = lodgingAssetToMediaImageMatchSql("ma", "mi");
   const jsonImageMatch = lodgingJsonImageToAssetMatchSql("ma", "img");
-  const roomImagesJson = `CASE
-    WHEN jsonb_typeof(r."images") = 'array' THEN r."images"
-    ELSE '[]'::jsonb
-  END`;
+  const roomImagesTable = `JSON_TABLE(
+    IF(JSON_VALID(r."images") AND JSON_TYPE(r."images") = 'ARRAY', r."images", '[]'),
+    '$[*]' COLUMNS (
+      media_asset_id VARCHAR(191) PATH '$.mediaAssetId',
+      url VARCHAR(2048) PATH '$.url',
+      media_image_id VARCHAR(191) PATH '$.mediaImageId'
+    )
+  ) img`;
 
   const [roomRows, roomJsonRows, pageRows, foodRows, lodgingVideoCounts] =
     await Promise.all([
       db.$queryRawUnsafe<LodgingRoomUsageRow[]>(
         `SELECT ma."id" AS asset_id, r."catalog", r."name" AS room_name,
-                COUNT(*)::int AS count
+                COUNT(*) AS count
          FROM "room_images" ri
          INNER JOIN "media_images" mi ON mi."id" = ri."media_image_id"
          INNER JOIN "rooms" r ON r."id" = ri."room_id"
@@ -245,9 +249,9 @@ async function applyLodgingAccommodationUsage(
       ),
       db.$queryRawUnsafe<LodgingRoomUsageRow[]>(
         `SELECT ma."id" AS asset_id, r."catalog", r."name" AS room_name,
-                COUNT(*)::int AS count
+                COUNT(*) AS count
          FROM "rooms" r
-         CROSS JOIN LATERAL jsonb_array_elements(${roomImagesJson}) AS img
+         CROSS JOIN ${roomImagesTable}
          INNER JOIN "media_assets" ma ON ma."id" IN (${placeholders})
          WHERE ${jsonImageMatch}
          GROUP BY ma."id", r."catalog", r."name"`,
@@ -255,7 +259,7 @@ async function applyLodgingAccommodationUsage(
       ),
       db.$queryRawUnsafe<LodgingPageUsageRow[]>(
         `SELECT ma."id" AS asset_id, p."slug" AS page_slug, r."catalog",
-                r."name" AS room_name, COUNT(*)::int AS count
+                r."name" AS room_name, COUNT(*) AS count
          FROM "page_room_offers" pro
          INNER JOIN "pages" p ON p."id" = pro."page_id"
          INNER JOIN "rooms" r ON r."id" = pro."room_id"
@@ -267,7 +271,7 @@ async function applyLodgingAccommodationUsage(
         ...assetIds,
       ),
       db.$queryRawUnsafe<LodgingFoodUsageRow[]>(
-        `SELECT ma."id" AS asset_id, fm."catalog", COUNT(*)::int AS count
+        `SELECT ma."id" AS asset_id, fm."catalog", COUNT(*) AS count
          FROM "food_images" fi
          INNER JOIN "media_images" mi ON mi."id" = fi."media_image_id"
          INNER JOIN "food_menus" fm ON fm."id" = fi."food_menu_id"
@@ -396,7 +400,7 @@ async function fetchDirectUrlCounts(
 
   const placeholders = urls.map(() => "?").join(", ");
   const rows = await db.$queryRawUnsafe<Array<{ ref: string; count: bigint }>>(
-    `SELECT "${column}" AS ref, COUNT(*)::int AS count
+    `SELECT "${column}" AS ref, COUNT(*) AS count
      FROM "${table}"
      WHERE "${column}" IN (${placeholders})
      GROUP BY "${column}"`,
@@ -469,98 +473,98 @@ async function loadJsonScanSources(): Promise<JsonScanSource[]> {
     `SELECT kind, label, txt AS text
      FROM (
        SELECT 'page-life' AS kind,
-              COALESCE(NULLIF(btrim(slug), ''), 'page') AS label,
-              (page_modules->'residentialLife')::text AS txt
+              COALESCE(NULLIF(TRIM(slug), ''), 'page') AS label,
+              JSON_EXTRACT(page_modules, '$.residentialLife') AS txt
        FROM pages
        WHERE page_modules IS NOT NULL
-         AND jsonb_typeof(page_modules->'residentialLife') IS NOT NULL
-         AND jsonb_typeof(page_modules->'residentialLife') <> 'null'
+         AND JSON_VALID(page_modules)
+         AND JSON_TYPE(JSON_EXTRACT(page_modules, '$.residentialLife')) <> 'NULL'
        UNION ALL
        SELECT 'page-modules',
-              COALESCE(NULLIF(btrim(slug), ''), 'page'),
-              page_modules::text
+              COALESCE(NULLIF(TRIM(slug), ''), 'page'),
+              page_modules
        FROM pages
        WHERE page_modules IS NOT NULL
        UNION ALL
        SELECT 'page-content',
-              COALESCE(NULLIF(btrim(slug), ''), 'page'),
-              content_data::text
+              COALESCE(NULLIF(TRIM(slug), ''), 'page'),
+              content_data
        FROM pages
        WHERE content_data IS NOT NULL
        UNION ALL
-       SELECT 'setting', key, value::text
+       SELECT 'setting', "key", value
        FROM global_settings
        WHERE value IS NOT NULL
        UNION ALL
        SELECT 'room-images',
-              COALESCE(catalog, 'course') || chr(31) || COALESCE(name, ''),
-              images::text
+              COALESCE(catalog, 'course') || CHAR(31) || COALESCE(name, ''),
+              images
        FROM rooms
        WHERE images IS NOT NULL
        UNION ALL
        SELECT 'room-videos',
-              COALESCE(catalog, 'course') || chr(31) || COALESCE(name, ''),
-              videos::text
+              COALESCE(catalog, 'course') || CHAR(31) || COALESCE(name, ''),
+              videos
        FROM rooms
        WHERE videos IS NOT NULL
        UNION ALL
-       SELECT 'course-doc', 'course document JSON', document::text
+       SELECT 'course-doc', 'course document JSON', document
        FROM course_documents
        WHERE document IS NOT NULL
        UNION ALL
        SELECT 'blog-content',
-              COALESCE(NULLIF(btrim(slug), ''), 'blog post'),
-              content::text
+              COALESCE(NULLIF(TRIM(slug), ''), 'blog post'),
+              content
        FROM blog_posts
        WHERE content IS NOT NULL
        UNION ALL
        SELECT 'blog-body',
-              COALESCE(NULLIF(btrim(slug), ''), 'blog post'),
+              COALESCE(NULLIF(TRIM(slug), ''), 'blog post'),
               body_html
        FROM blog_posts
-       WHERE body_html IS NOT NULL AND btrim(body_html) <> ''
+       WHERE body_html IS NOT NULL AND TRIM(body_html) <> ''
        UNION ALL
-       SELECT 'section-images', 'section gallery JSON', images::text
+       SELECT 'section-images', 'section gallery JSON', images
        FROM page_sections
        WHERE images IS NOT NULL
        UNION ALL
-       SELECT 'section-blocks', 'section blocks JSON', blocks::text
+       SELECT 'section-blocks', 'section blocks JSON', blocks
        FROM page_sections
        WHERE blocks IS NOT NULL
        UNION ALL
        SELECT 'hero',
-              COALESCE(NULLIF(btrim(slug), ''), 'page'),
+              COALESCE(NULLIF(TRIM(slug), ''), 'page'),
               image
        FROM pages
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'section-image', 'page section image(s)', image
        FROM page_sections
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'subsection', 'subsection image(s)', image
        FROM section_subsections
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'package', 'package image(s)', image
        FROM page_packages
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'person', 'teacher/people image(s)', image
        FROM page_people
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'highlight', 'highlight image(s)', image
        FROM page_highlights
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'blog-image', 'blog post image(s)', image
        FROM blog_posts
-       WHERE image IS NOT NULL AND btrim(image) <> ''
+       WHERE image IS NOT NULL AND TRIM(image) <> ''
        UNION ALL
        SELECT 'seo', 'SEO og image(s)', og_image
        FROM page_seo
-       WHERE og_image IS NOT NULL AND btrim(og_image) <> ''
+       WHERE og_image IS NOT NULL AND TRIM(og_image) <> ''
        UNION ALL
        SELECT 'gallery',
               'gallery row(s)',
@@ -806,7 +810,7 @@ async function applyGalleryUsage(
   const [byIdRows, byUrlRows] = await Promise.all([
     ids.length > 0
       ? db.$queryRawUnsafe<Array<{ ref: string; count: bigint }>>(
-          `SELECT "media_asset_id" AS ref, COUNT(*)::int AS count
+          `SELECT "media_asset_id" AS ref, COUNT(*) AS count
            FROM "page_gallery_images"
            WHERE "media_asset_id" IN (${ids.map(() => "?").join(", ")})
            GROUP BY "media_asset_id"`,
@@ -815,7 +819,7 @@ async function applyGalleryUsage(
       : Promise.resolve([]),
     urls.length > 0
       ? db.$queryRawUnsafe<Array<{ ref: string; count: bigint }>>(
-          `SELECT "url" AS ref, COUNT(*)::int AS count
+          `SELECT "url" AS ref, COUNT(*) AS count
            FROM "page_gallery_images"
            WHERE "url" IN (${urls.map(() => "?").join(", ")})
            GROUP BY "url"`,

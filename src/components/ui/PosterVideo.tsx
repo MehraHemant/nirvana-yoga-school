@@ -2,16 +2,12 @@
 
 import { forwardRef, useState } from "react";
 import CdnImage from "@/components/ui/CdnImage";
-import {
-  cloudinaryVideoPlaybackUrl,
-  cloudinaryVideoPosterUrl,
-} from "@/lib/cdn/cloudinary-video-url";
 import { PHOTO_IMAGE_QUALITY } from "@/lib/cdn/responsive-image";
 
 type PosterVideoProps = {
-  /** Playback URL. Cloudinary uploads are upgraded to a sharp 1080p profile. */
+  /** Direct playback URL (media-host or other hosted file). */
   src: string;
-  /** Poster image. Cloudinary videos fall back to a sharp first frame. */
+  /** Poster image URL. */
   poster?: string;
   /** Classes for the video element, including object-fit and position */
   className?: string;
@@ -59,8 +55,8 @@ const PosterVideo = forwardRef<HTMLVideoElement, PosterVideoProps>(
     ref,
   ) {
     const [painted, setPainted] = useState(false);
-    const playback = cloudinaryVideoPlaybackUrl(src);
-    const posterSrc = poster?.trim() || cloudinaryVideoPosterUrl(src) || "";
+    const playback = src.trim();
+    const posterSrc = poster?.trim() || "";
 
     return (
       <>

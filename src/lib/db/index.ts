@@ -2,7 +2,7 @@ import "server-only";
 
 export { type DbClient, db, type ModelDelegate } from "./client";
 export { createId } from "./ids";
-export { parseJson, stringifyJson } from "./json";
+export { parseJson, sqlBool, stringifyJson } from "./json";
 export {
   getPool,
   isContentItemsSchemaReady,

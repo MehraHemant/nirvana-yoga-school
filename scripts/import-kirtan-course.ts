@@ -17,7 +17,7 @@ import type {
   PageModulesDocument,
   PricingBatch,
 } from "../src/content/types/page-modules";
-import { createId, db, getPool } from "../src/lib/db/node";
+import { createId, db, queryRows } from "../src/lib/db/node";
 
 const SLUG = "kirtan-vocal-and-instrumental-music-training";
 const TITLE = "Kirtan, Vocal & Instrumental Music Training";
@@ -232,9 +232,8 @@ const OVERVIEW_SUPPORTING =
  * Loads hero images from media_assets, keeping the requested order.
  */
 async function loadHeroImages(): Promise<CmsInteractiveImage[]> {
-  const pool = getPool();
-  const { rows } = await pool.query<{ id: string; url: string; alt: string }>(
-    "select id, url, alt from media_assets where id = any($1)",
+  const rows = await queryRows<{ id: string; url: string; alt: string }>(
+    "select id, url, alt from media_assets where id in (?)",
     [HERO_ASSET_IDS],
   );
   const byId = new Map(rows.map((row) => [row.id, row]));

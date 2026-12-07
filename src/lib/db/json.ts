@@ -34,3 +34,14 @@ export function parseJson<T>(value: unknown, fallback: T): T {
 export function stringifyJson(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
+
+/**
+ * Reads a boolean column from a raw SQL row. MySQL returns `TINYINT(1)`
+ * as 1/0; older rows or drivers may give `true`/`"true"`/`"1"`.
+ *
+ * @param value - Raw column value
+ * @returns True for 1, true, "1", "true"
+ */
+export function sqlBool(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}

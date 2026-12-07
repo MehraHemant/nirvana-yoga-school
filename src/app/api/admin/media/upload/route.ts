@@ -1,12 +1,11 @@
 import { upsertMediaImage } from "@/content/repositories/lodging";
 import {
-  isCdnConfigured,
   maxUploadBytes,
   maxVideoUploadBytes,
   resourceTypeFromMime,
-  uploadToCloudinary,
   validateMediaUpload,
-} from "@/lib/cdn/cloudinary";
+} from "@/lib/cdn/upload-validation";
+import { isStorageConfigured, uploadMedia } from "@/lib/cdn/storage";
 import { toImagePixel } from "@/lib/cdn/image-frame";
 import {
   canonicalizeMediaTags,
@@ -57,7 +56,8 @@ function parseTagsFromForm(raw: FormDataEntryValue | null): string[] {
 }
 
 /**
- * Upload an image (max 4MB) or video (max 100MB) to Cloudinary with optional
+ * Upload an image (max 4MB, stored compressed to ≤150 KB) or video (max 100MB,
+ * stored as-is) to the media host, with optional
  * caption/title, description/alt, and tags. Images are also upserted into
  * lodging `media_images` for room/food galleries.
  */
@@ -65,10 +65,6 @@ export async function POST(request: Request) {
   const session = await getSessionFromRequest(request);
   if (!session) {
     return jsonUnauthorized();
-  }
-
-  if (!isCdnConfigured()) {
-    return jsonUnavailable("CDN not configured. Set CLOUDINARY_* env vars.");
   }
 
   const ip = request.headers.get("x-forwarded-for") ?? "local";
@@ -89,6 +85,11 @@ export async function POST(request: Request) {
   }
 
   const resourceType = resourceTypeFromMime(file.type);
+  if (!isStorageConfigured()) {
+    return jsonUnavailable(
+      "Media storage not configured. Set MEDIA_PUBLIC_URL (and optionally MEDIA_UPLOAD_DIR).",
+    );
+  }
   const validationError = validateMediaUpload({
     size: file.size,
     type: file.type,
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const uploaded = await uploadToCloudinary(buffer, {
+  const uploaded = await uploadMedia(buffer, {
     mime: file.type,
     filename: file.name,
     resourceType: resourceType ?? "image",

@@ -34,15 +34,15 @@ function ensureSignupOtpTable(): Promise<void> {
     otpTableReady = (async () => {
       await db.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "site_signup_otps" (
-          "email" TEXT PRIMARY KEY,
-          "name" TEXT NOT NULL,
-          "password_hash" TEXT NOT NULL,
-          "code_hash" TEXT NOT NULL,
-          "attempts" INTEGER NOT NULL DEFAULT 0,
-          "sends" INTEGER NOT NULL DEFAULT 1,
-          "expires_at" TIMESTAMPTZ NOT NULL,
-          "last_sent_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
+          "email" VARCHAR(191) NOT NULL PRIMARY KEY,
+          "name" LONGTEXT NOT NULL,
+          "password_hash" LONGTEXT NOT NULL,
+          "code_hash" LONGTEXT NOT NULL,
+          "attempts" INT NOT NULL DEFAULT 0,
+          "sends" INT NOT NULL DEFAULT 1,
+          "expires_at" DATETIME(3) NOT NULL,
+          "last_sent_at" DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
       `);
     })().catch((error: unknown) => {
       otpTableReady = null;
@@ -211,20 +211,20 @@ export async function startSignup(input: {
   await db.$executeRawUnsafe(
     `INSERT INTO "site_signup_otps"
        ("email", "name", "password_hash", "code_hash", "attempts", "sends", "expires_at", "last_sent_at")
-     VALUES (?, ?, ?, ?, 0, 1, NOW() + (? || ' minutes')::interval, NOW())
-     ON CONFLICT ("email") DO UPDATE SET
-       "name" = EXCLUDED."name",
-       "password_hash" = EXCLUDED."password_hash",
-       "code_hash" = EXCLUDED."code_hash",
+     VALUES (?, ?, ?, ?, 0, 1, NOW(3) + INTERVAL ? MINUTE, NOW(3))
+     ON DUPLICATE KEY UPDATE
+       "name" = VALUES("name"),
+       "password_hash" = VALUES("password_hash"),
+       "code_hash" = VALUES("code_hash"),
        "attempts" = 0,
        "sends" = 1,
-       "expires_at" = EXCLUDED."expires_at",
-       "last_sent_at" = NOW()`,
+       "expires_at" = VALUES("expires_at"),
+       "last_sent_at" = NOW(3)`,
     email,
     name,
     passwordHash,
     hashCode(email, code),
-    String(OTP_TTL_MINUTES),
+    OTP_TTL_MINUTES,
   );
 
   if (!(await deliverCode(email, name, code))) {
@@ -277,10 +277,10 @@ export async function resendSignupCode(
   await db.$executeRawUnsafe(
     `UPDATE "site_signup_otps" SET
        "code_hash" = ?, "attempts" = 0, "sends" = "sends" + 1,
-       "expires_at" = NOW() + (? || ' minutes')::interval, "last_sent_at" = NOW()
+       "expires_at" = NOW(3) + INTERVAL ? MINUTE, "last_sent_at" = NOW(3)
      WHERE "email" = ?`,
     hashCode(email, code),
-    String(OTP_TTL_MINUTES),
+    OTP_TTL_MINUTES,
     email,
   );
 
@@ -381,7 +381,7 @@ export async function verifySignupCode(
     await db.$executeRawUnsafe(
       `INSERT INTO "site_users"
          ("id", "name", "email", "password_hash", "email_verified_at")
-       VALUES (?, ?, ?, ?, NOW())`,
+       VALUES (?, ?, ?, ?, NOW(3))`,
       id,
       pending.name,
       email,

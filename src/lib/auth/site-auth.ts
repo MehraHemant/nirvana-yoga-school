@@ -17,12 +17,12 @@ export function ensureSiteUsersTable(): Promise<void> {
     siteUsersReady = (async () => {
       await db.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "site_users" (
-          "id" TEXT PRIMARY KEY,
-          "name" TEXT NOT NULL,
-          "email" TEXT NOT NULL,
-          "password_hash" TEXT NOT NULL,
-          "created_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
+          "id" VARCHAR(191) NOT NULL PRIMARY KEY,
+          "name" LONGTEXT NOT NULL,
+          "email" VARCHAR(191) NOT NULL,
+          "password_hash" LONGTEXT NOT NULL,
+          "created_at" DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
       `);
       await db.$executeRawUnsafe(`
         CREATE UNIQUE INDEX IF NOT EXISTS "site_users_email_key"
@@ -30,7 +30,7 @@ export function ensureSiteUsersTable(): Promise<void> {
       `);
       await db.$executeRawUnsafe(`
         ALTER TABLE "site_users"
-        ADD COLUMN IF NOT EXISTS "email_verified_at" TIMESTAMPTZ
+        ADD COLUMN IF NOT EXISTS "email_verified_at" DATETIME(3) NULL
       `);
     })().catch((error: unknown) => {
       siteUsersReady = null;

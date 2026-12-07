@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { HomeGalleryItem } from "@/content/types/dedicated-pages";
-import { cloudinarySizedUrl } from "@/lib/cdn/cloudinary-thumb-url";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import type { AdminMediaUploadResponse } from "@/lib/types/admin-api";
 import {
   applyDefaultsToDrafts,
@@ -335,7 +335,7 @@ function GalleryImageTile({
           // biome-ignore lint/performance/noImgElement: admin preview of a CMS url
           <img
             className="admin-gallery-tile-img"
-            src={cloudinarySizedUrl(item.src, 640, "auto:best")}
+            src={mediaThumbUrl(item.src, 640)}
             alt=""
           />
         ) : (

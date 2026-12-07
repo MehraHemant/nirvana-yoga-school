@@ -3,6 +3,11 @@
 import dynamic from "next/dynamic";
 import { CourseStickyNav, PageHeroRenderer } from "@/components/courses";
 import { OnlinePricingCard, OnlineTrustBar } from "@/components/online";
+import {
+  DEFAULT_ONLINE_GALLERY_IMAGES,
+  DEFAULT_ONLINE_OVERVIEW_VIDEO,
+  resolvePreviewHref,
+} from "@/components/online/utils";
 import { Container } from "@/components/ui";
 import {
   hasExamCertificationContent,
@@ -19,6 +24,10 @@ function SectionSkeleton() {
 
 const OnlineOverviewSection = dynamic(
   () => import("@/components/online/OnlineOverviewSection"),
+  { loading: () => <SectionSkeleton /> },
+);
+const OnlineGallerySection = dynamic(
+  () => import("@/components/online/OnlineGallerySection"),
   { loading: () => <SectionSkeleton /> },
 );
 const OnlineInclusionsSection = dynamic(
@@ -91,6 +100,51 @@ export default function OnlineCourseClient({
       hasExamCertificationContent(examCertification),
     );
 
+  // Overview images become the gallery strip. The importer's default single
+  // item (the course's main image, already in the hero) is left out. Courses
+  // without a gallery of their own get the shared online-course slider.
+  const ownGallery = (overview?.media.items ?? [])
+    .filter(
+      (item) =>
+        item.type === "image" &&
+        item.url?.trim() &&
+        item.url.trim() !== course.image?.trim(),
+    )
+    .map((item) => ({ url: item.url.trim(), alt: item.alt || item.title }));
+  const galleryImages =
+    ownGallery.length > 0
+      ? ownGallery
+      : DEFAULT_ONLINE_GALLERY_IMAGES.map((url) => ({
+          url,
+          alt: course.title,
+        }));
+  const showGallery = showOverview && galleryImages.length > 0;
+
+  // Every online course shows a video in the overview: its own when set in
+  // admin, otherwise the shared student-review film.
+  const overviewMedia = overview?.media.items ?? [];
+  const overviewVideos = overviewMedia.some(
+    (item) => item.type === "video" && item.url?.trim(),
+  )
+    ? overviewMedia
+    : [
+        {
+          type: "video" as const,
+          url: DEFAULT_ONLINE_OVERVIEW_VIDEO,
+          title: "Student Review 200hr Online Yoga Teacher Training Course",
+        },
+      ];
+
+  const previewHref = resolvePreviewHref({
+    previewHref: overview?.ctaHref,
+    ctaSecondaryHref: course.ctaSecondaryHref,
+    ctaPrimaryHref: course.ctaPrimaryHref,
+  });
+  const previewLabel =
+    overview?.ctaLabel?.trim() ||
+    (/preview|trial/i.test(course.ctaSecondary) ? course.ctaSecondary : "") ||
+    "Free Preview";
+
   const pricingCard =
     showPricing && pricing ? (
       <OnlinePricingCard
@@ -102,8 +156,8 @@ export default function OnlineCourseClient({
         level={course.level}
         ctaPrimary={course.ctaPrimary}
         ctaPrimaryHref={course.ctaPrimaryHref}
-        ctaSecondary={course.ctaSecondary}
-        ctaSecondaryHref={course.ctaSecondaryHref}
+        ctaSecondary={previewHref ? previewLabel : course.ctaSecondary}
+        ctaSecondaryHref={previewHref ?? course.ctaSecondaryHref}
       />
     ) : null;
 
@@ -175,6 +229,16 @@ export default function OnlineCourseClient({
                 title={overview?.title}
                 description={overview?.supportingCopy}
                 overview={overview?.lead ?? course.overview}
+                media={overviewVideos}
+                mediaTitle={course.title}
+                previewHref={previewHref}
+                previewLabel={previewLabel}
+              />
+            ) : null}
+            {showGallery ? (
+              <OnlineGallerySection
+                images={galleryImages}
+                title={course.title}
               />
             ) : null}
             {showInclusions ? (

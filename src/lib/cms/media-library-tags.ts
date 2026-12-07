@@ -17,18 +17,21 @@ export function invalidateStoredMediaTags(): void {
 async function queryStoredMediaTags(): Promise<string[]> {
   try {
     const rows = await db.$queryRawUnsafe<Array<{ tag: string | null }>>(
-      `SELECT DISTINCT btrim(tag) AS tag
+      `SELECT DISTINCT TRIM(tag) AS tag
        FROM (
-         SELECT jsonb_array_elements_text("tags"::jsonb) AS tag
-         FROM "media_assets"
-         WHERE "tags" IS NOT NULL
-           AND jsonb_typeof("tags"::jsonb) = 'array'
+         SELECT jt.tag AS tag
+         FROM "media_assets" ma,
+           JSON_TABLE(
+             IF(JSON_VALID(ma."tags") AND JSON_TYPE(ma."tags") = 'ARRAY', ma."tags", '[]'),
+             '$[*]' COLUMNS (tag VARCHAR(191) PATH '$')
+           ) jt
+         WHERE ma."tags" IS NOT NULL
          UNION
          SELECT "tag" AS tag
          FROM "media_images"
          WHERE "tag" IS NOT NULL
        ) tags
-       WHERE tag IS NOT NULL AND btrim(tag) <> ''
+       WHERE tag IS NOT NULL AND TRIM(tag) <> ''
        ORDER BY 1`,
     );
     return rows.flatMap((row) => {
