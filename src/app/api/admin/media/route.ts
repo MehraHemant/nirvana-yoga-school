@@ -1,4 +1,4 @@
-import { cloudinaryThumbUrl } from "@/lib/cdn/cloudinary-thumb-url";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import { type ImageOrientation, toImagePixel } from "@/lib/cdn/image-frame";
 import { parseMediaTagsFromDb } from "@/lib/cdn/media-tags";
 import { jsonOk, jsonUnauthorized } from "@/lib/cms/api-response";
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
   const filters: string[] = [];
   const params: unknown[] = [];
   if (tag) {
-    filters.push(`"tags" @> ?::jsonb`);
+    filters.push(`JSON_CONTAINS("tags", ?)`);
     params.push(JSON.stringify([tag]));
   }
   if (mimePrefix) {
@@ -224,7 +224,7 @@ export async function GET(request: Request) {
     const [cached, countRows, rawRows, idRows] = await Promise.all([
       getCachedMediaUsageEntries(),
       db.$queryRawUnsafe<Array<{ count: string | number }>>(
-        `SELECT COUNT(*)::int AS count FROM "media_assets" ${whereClause}`,
+        `SELECT COUNT(*) AS count FROM "media_assets" ${whereClause}`,
         ...params,
       ),
       db.$queryRawUnsafe<MediaAssetListRow[]>(
@@ -249,7 +249,7 @@ export async function GET(request: Request) {
   } else {
     const [countRows, rawRows] = await Promise.all([
       db.$queryRawUnsafe<Array<{ count: string | number }>>(
-        `SELECT COUNT(*)::int AS count FROM "media_assets" ${whereClause}`,
+        `SELECT COUNT(*) AS count FROM "media_assets" ${whereClause}`,
         ...params,
       ),
       db.$queryRawUnsafe<MediaAssetListRow[]>(
@@ -272,7 +272,7 @@ export async function GET(request: Request) {
     assets: rows.map((asset) => ({
       id: asset.id,
       url: asset.url,
-      thumbUrl: cloudinaryThumbUrl(String(asset.url), 240),
+      thumbUrl: mediaThumbUrl(String(asset.url), 240),
       mime: asset.mime,
       sizeBytes: asset.sizeBytes,
       width: asset.width,

@@ -2,14 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AdminSearchField } from "@/components/admin/AdminSearchField";
-import {
-  type MediaUsageFilter,
-  MediaUsageFilterChips,
-  mediaUsageQuery,
-} from "@/components/admin/MediaUsageFilterChips";
 import { fetchAdminMedia } from "@/lib/api/admin-client";
-import { cloudinaryThumbUrl } from "@/lib/cdn/cloudinary-thumb-url";
-import { mergeMediaTagOptions } from "@/lib/cdn/media-tags";
+import { mediaThumbUrl } from "@/lib/cdn/media-url";
 import type { AdminMediaAsset } from "@/lib/types/admin-api";
 
 type MediaPickerKind = "image" | "video";
@@ -24,8 +18,6 @@ type MediaPickerProps = {
 };
 
 const PAGE_SIZE = 48;
-/** Thumbnail width for the picker tiles (up to ~300px CSS at 2x). */
-const THUMB_WIDTH = 640;
 
 /**
  * Builds searchable text from a media asset row.
@@ -34,7 +26,13 @@ const THUMB_WIDTH = 640;
  */
 function mediaAssetHaystack(asset: AdminMediaAsset): string {
   const filename = asset.url.split("/").pop() ?? "";
-  return [asset.caption, asset.alt, asset.description, filename, ...asset.tags]
+  return [
+    asset.caption,
+    asset.alt,
+    asset.description,
+    filename,
+    ...asset.tags,
+  ]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -58,13 +56,6 @@ export function MediaPicker({
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState("");
-  const [usage, setUsage] = useState<MediaUsageFilter>("all");
-  const [tag, setTag] = useState(tagFilter ?? "");
-  const [storedTags, setStoredTags] = useState<string[]>([]);
-  const tagOptions = useMemo(
-    () => mergeMediaTagOptions(storedTags, tagFilter ? [tagFilter] : []),
-    [storedTags, tagFilter],
-  );
   const title = kind === "video" ? "Choose video" : "Choose image";
   const emptyHint =
     kind === "video"
@@ -77,9 +68,7 @@ export function MediaPicker({
     setAssets([]);
     setTotalPages(1);
     setSearch("");
-    setUsage("all");
-    setTag(tagFilter ?? "");
-  }, [open, tagFilter]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -89,19 +78,15 @@ export function MediaPicker({
     else setLoadingMore(true);
 
     fetchAdminMedia({
-      tag: tag || undefined,
+      tag: tagFilter,
       page,
       limit: PAGE_SIZE,
       kind,
-      usage: mediaUsageQuery(usage),
     })
       .then((body) => {
         if (cancelled) return;
-        setStoredTags(body.availableTags ?? []);
         setTotalPages(body.totalPages);
-        setAssets((prev) =>
-          page === 1 ? body.assets : [...prev, ...body.assets],
-        );
+        setAssets((prev) => (page === 1 ? body.assets : [...prev, ...body.assets]));
       })
       .catch(() => {
         if (!cancelled && page === 1) setAssets([]);
@@ -116,7 +101,7 @@ export function MediaPicker({
     return () => {
       cancelled = true;
     };
-  }, [open, tag, kind, page, usage]);
+  }, [open, tagFilter, kind, page]);
 
   const visibleAssets = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -135,7 +120,7 @@ export function MediaPicker({
         aria-label="Close media library"
       />
       <div
-        className="admin-modal admin-modal--library admin-modal--picker"
+        className="admin-modal admin-modal--library"
         role="dialog"
         aria-modal="true"
         aria-label="Media library"
@@ -160,42 +145,6 @@ export function MediaPicker({
             ariaLabel="Search media"
             className="admin-media-picker-search"
           />
-          <MediaUsageFilterChips
-            value={usage}
-            onChange={(next) => {
-              setPage(1);
-              setAssets([]);
-              setUsage(next);
-            }}
-          />
-        </div>
-
-        <div className="admin-chip-row admin-media-picker-tags">
-          <button
-            type="button"
-            className={`admin-chip ${tag === "" ? "admin-chip--active" : ""}`}
-            onClick={() => {
-              setPage(1);
-              setAssets([]);
-              setTag("");
-            }}
-          >
-            All
-          </button>
-          {tagOptions.map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={`admin-chip ${tag === option ? "admin-chip--active" : ""}`}
-              onClick={() => {
-                setPage(1);
-                setAssets([]);
-                setTag(option);
-              }}
-            >
-              {option}
-            </button>
-          ))}
         </div>
 
         {loading ? <p className="admin-hint">Loading…</p> : null}
@@ -218,7 +167,7 @@ export function MediaPicker({
                 ) : (
                   // biome-ignore lint/performance/noImgElement: admin preview
                   <img
-                    src={cloudinaryThumbUrl(asset.url, THUMB_WIDTH)}
+                    src={asset.thumbUrl || mediaThumbUrl(asset.url, 240)}
                     alt={asset.caption ?? asset.alt ?? "Media asset"}
                     loading="lazy"
                     decoding="async"
@@ -255,11 +204,7 @@ export function MediaPicker({
             <p>
               {search.trim()
                 ? "No media matches your search."
-                : usage === "unused"
-                  ? "No unused media — everything in the library is in use."
-                  : usage === "inUse"
-                    ? "No media is in use yet."
-                    : emptyHint}
+                : emptyHint}
             </p>
             {search.trim() ? (
               <button

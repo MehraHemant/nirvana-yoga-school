@@ -6,9 +6,9 @@ import { db } from "@/lib/db";
 import { mapCourseDocumentToYttHubCard } from "./ytt-hub-courses";
 
 const FALLBACK_IMAGE =
-  "https://res.cloudinary.com/dyccxskji/image/upload/v1794559191/nirvana-cms/banner-3-1794559190408.webp";
+  "https://media.nirvanayogaschoolrishikesh.com/uploads/cms/banner-3-61c1d4fea5c1.webp";
 const FALLBACK_CERT_BADGE =
-  "https://res.cloudinary.com/dyccxskji/image/upload/v1794558982/nirvana-cms/rys200-1794558979349.png";
+  "https://media.nirvanayogaschoolrishikesh.com/uploads/cms/rys200-91c299d30652.png";
 
 const NAV_ORDER = new Map<string, number>(
   ONLINE_COURSE_SLUGS.map((slug, index) => [slug, index]),

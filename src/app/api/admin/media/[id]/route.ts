@@ -3,10 +3,7 @@ import {
   purgeOrphanMediaImages,
   upsertMediaImage,
 } from "@/content/repositories/lodging";
-import {
-  deleteFromCloudinary,
-  resourceTypeFromMime,
-} from "@/lib/cdn/cloudinary";
+import { deleteStoredMedia } from "@/lib/cdn/storage";
 import {
   canonicalizeMediaTags,
   normalizeMediaTags,
@@ -147,10 +144,11 @@ export async function DELETE(
     );
   }
 
-  await deleteFromCloudinary(
-    asset.cdnKey,
-    resourceTypeFromMime(asset.mime) ?? "image",
-  );
+  await deleteStoredMedia({
+    url: asset.url,
+    cdnKey: asset.cdnKey,
+    mime: asset.mime,
+  });
   await db.mediaAsset.delete({ where: { id } });
   invalidateStoredMediaTags();
   await purgeOrphanMediaImages().catch(() => {

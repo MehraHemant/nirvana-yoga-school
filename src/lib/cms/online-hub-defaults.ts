@@ -6,7 +6,7 @@ import type { PageModulesDocument } from "@/content/types";
 import type { HomeHeroVideoContent } from "@/content/types/dedicated-pages";
 
 const HERO_IMAGE =
-  "https://res.cloudinary.com/dyccxskji/image/upload/v1794559191/nirvana-cms/banner-3-1794559190408.webp";
+  "https://media.nirvanayogaschoolrishikesh.com/uploads/cms/banner-3-61c1d4fea5c1.webp";
 
 /**
  * Seed video for newly created hub modules only. Public render never falls

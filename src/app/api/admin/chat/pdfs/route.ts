@@ -1,4 +1,5 @@
-import { isCdnConfigured, maxPdfUploadBytes } from "@/lib/cdn/cloudinary";
+import { maxPdfUploadBytes } from "@/lib/cdn/upload-validation";
+import { isStorageConfigured } from "@/lib/cdn/storage";
 import { MAX_PDF_UPLOAD_LABEL } from "@/lib/cdn/constants";
 import {
   createChatKnowledgePdf,
@@ -97,8 +98,10 @@ export async function POST(request: Request) {
   const session = await getSessionFromRequest(request);
   if (!session) return jsonUnauthorized();
 
-  if (!isCdnConfigured()) {
-    return jsonUnavailable("CDN not configured. Set CLOUDINARY_* env vars.");
+  if (!isStorageConfigured()) {
+    return jsonUnavailable(
+      "Media storage not configured. Set MEDIA_PUBLIC_URL (and optionally MEDIA_UPLOAD_DIR).",
+    );
   }
 
   const ip = request.headers.get("x-forwarded-for") ?? "local";

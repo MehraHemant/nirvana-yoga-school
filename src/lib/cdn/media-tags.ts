@@ -109,25 +109,16 @@ export function normalizeMediaTagKey(tag: string): string {
 }
 
 /**
- * Trims a free-form tag and lowercases it so filters match what was saved.
- *
- * @param tag - Raw custom tag
- */
-function cleanCustomMediaTag(tag: string): string {
-  return tag.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-/**
- * Maps a known label to a preset, and keeps any other tag as its own filter.
+ * Maps any stored or UI tag to the canonical preset list.
  *
  * @param tag - Raw tag from DB, upload form, or room name
  */
-export function canonicalizeMediaTag(tag: string): string {
+export function canonicalizeMediaTag(tag: string): MediaTagPreset {
   const trimmed = tag.trim();
   if (!trimmed) return DEFAULT_MEDIA_TAG;
 
   if ((MEDIA_TAG_PRESETS as readonly string[]).includes(trimmed)) {
-    return trimmed;
+    return trimmed as MediaTagPreset;
   }
 
   const direct = LEGACY_MEDIA_TAG_MAP[trimmed];
@@ -144,7 +135,7 @@ export function canonicalizeMediaTag(tag: string): string {
     if (normalizeMediaTagKey(roomName) === key) return canonical;
   }
 
-  return cleanCustomMediaTag(trimmed);
+  return DEFAULT_MEDIA_TAG;
 }
 
 /**
@@ -152,24 +143,23 @@ export function canonicalizeMediaTag(tag: string): string {
  *
  * @param tags - Raw tag list
  */
-export function canonicalizeMediaTags(tags: string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
+export function canonicalizeMediaTags(tags: string[]): MediaTagPreset[] {
+  const seen = new Set<MediaTagPreset>();
+  const result: MediaTagPreset[] = [];
   for (const tag of tags) {
     const canonical = canonicalizeMediaTag(tag);
-    const key = canonical.toLowerCase();
-    if (!canonical || seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
     result.push(canonical);
   }
   return result;
 }
 
 /**
- * Preset chips first, then any custom tags already stored or just typed.
+ * Preset tags plus any stored/extra tags, deduped (case-insensitive).
  *
- * @param stored - Tags found on media rows
- * @param extra - Tags selected in the current form, not yet saved
+ * @param stored - Tags already on assets or returned by the library API
+ * @param extra - Additional tags to include (e.g. currently selected)
  */
 export function mergeMediaTagOptions(
   stored: string[] = [],
@@ -204,7 +194,7 @@ export function normalizeMediaTags(
 }
 
 /**
- * Parse tags stored as Neon Json (MySQL JSON column).
+ * Parse tags stored as MySQL JSON.
  *
  * @param value - Raw value from database
  * @returns Normalized tag list

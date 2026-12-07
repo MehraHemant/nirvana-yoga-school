@@ -1,4 +1,4 @@
-/** Maximum image upload size in bytes (4MB). */
+/** Maximum image upload size in bytes (4MB before media-host compression). */
 export const MAX_UPLOAD_BYTES = 4_194_304;
 
 /** Human-readable upload limit label for admin UI and errors. */
@@ -17,7 +17,7 @@ export const ALLOWED_IMAGE_MIME = [
   "image/webp",
 ] as const;
 
-/** Allowed video MIME types for CMS Cloudinary uploads. */
+/** Allowed video MIME types for CMS media-host uploads. */
 export const ALLOWED_VIDEO_MIME = [
   "video/mp4",
   "video/webm",

@@ -1,8 +1,5 @@
-import {
-  deleteFromCloudinary,
-  uploadPdfToCloudinary,
-  validatePdfUpload,
-} from "@/lib/cdn/cloudinary";
+import { validatePdfUpload } from "@/lib/cdn/upload-validation";
+import { deleteStoredMedia, uploadPdf } from "@/lib/cdn/storage";
 /** Node DB entry (no `server-only`) so CLI indexing works. */
 import { db } from "@/lib/db/node";
 import { chunkPdfText, extractPdfText, hashPdfBytes } from "./pdf-text";
@@ -119,7 +116,7 @@ export async function getChatKnowledgePdf(
 }
 
 /**
- * Upload a PDF to Cloudinary, extract text, and store metadata.
+ * Upload a PDF to the media host, extract text, and store metadata.
  *
  * @param file - Uploaded File from multipart form
  * @param title - Optional display title
@@ -176,7 +173,7 @@ export async function createChatKnowledgePdf(
       error instanceof Error ? error.message : "PDF text extraction failed";
   }
 
-  const uploaded = await uploadPdfToCloudinary(buffer, {
+  const uploaded = await uploadPdf(buffer, {
     filename,
     mime: file.type || "application/pdf",
   });
@@ -308,7 +305,7 @@ export async function markPdfsIndexed(documentIds: string[]): Promise<void> {
 }
 
 /**
- * Delete a PDF row and its Cloudinary raw asset (does not touch Qdrant).
+ * Delete a PDF row and its stored file (does not touch Qdrant).
  *
  * @param id - PDF document id
  */
@@ -320,9 +317,11 @@ export async function deleteChatKnowledgePdf(
     throw new Error("PDF not found");
   }
 
-  if (existing.cdnKey) {
-    await deleteFromCloudinary(existing.cdnKey, "raw").catch(() => undefined);
-  }
+  await deleteStoredMedia({
+    url: existing.storageUrl,
+    cdnKey: existing.cdnKey,
+    mime: "application/pdf",
+  }).catch(() => undefined);
 
   await db.chatKnowledgePdf.delete({ where: { id } });
   return existing;
