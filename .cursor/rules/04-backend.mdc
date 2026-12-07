@@ -9,9 +9,12 @@ globs:
 
 Use:
 
-- Neon Postgres adapter for CMS data access
+- Hostinger MySQL/MariaDB for CMS data access
 - JWT cookies
 - Route handlers
+- Media upload/delete via Next.js local disk (`storage.ts` → `media-host.ts` →
+  `local-media.ts`), served at `/uploads/...`. Do not add PHP, `api.php`,
+  `.htaccess`, or FTPS for day-to-day media.
 
 Rules:
 
